@@ -642,6 +642,27 @@ many "3 Care Area" files have only one populated care area plus empty placeholde
 the 203 REVISIONS templates, 50 have 2+ populated care areas; **16** flag (e.g. `[Pediatric, Adult ICU]`,
 `[Adult, PEDS, NICU]`, `[PEDS, NICU]`) — all genuine non-alphabetical orderings.
 
+### Rule 35 — Concentration Far Off the Drug's Known Value (likely unit error)
+Per-row (severity `err`). Checks the entered concentration (cols E–H) against a reference of ~49 common
+continuous-infusion drugs' known concentrations, built from the pharmacy **"Drug Concentrations List"** PDF.
+`DRUG_CONC` (top-level) maps `drug → ['m'(mass, mg/mL) | 'a'(activity, units/mL), [documented final
+concentrations]]`. `matchRefDrug(name)` matches a template Drug Name to a reference drug by the longest
+reference key contained in the letters-only name (so `norEPINEPHrine` → norepinephrine, not epinephrine).
+In the per-row loop, `checkRule35()` computes the entered final concentration (`r35FamVal(F, E)` → base
+value; ÷ H; needs G = mL), then flags only GROSS errors: **wrong unit family** (e.g. vasopressin in `mg`;
+`kind:'family'`), or **≥100× off** from every documented ratio (`kind:'magnitude'`, an order-of-magnitude
+unit slip). Renders in the standard table (`r35` branch) as entered-vs-expected concentration chips.
+
+**Threshold is deliberate — calibrated on the 203 templates (8,510 drug-with-concentration entries):** 88%
+match a documented ratio exactly; 2–20× off is dominated by *legitimate* pediatric/dilution variants the
+adult-only reference doesn't list (NOT flagged); only **≥100×** cleanly isolates unit errors. Result: **26
+row-flags, every one a genuine error** (propofol `10mcg/mL`, dexmedetomidine `200MG/50mL`, norepi/fentanyl/
+esmolol mcg↔mg swaps, vasopressin in mg/milliunits), zero false positives. Reference-building notes: the
+PED/NICU rows in the source PDF mis-align on extraction (and hold odd values), so the reference is
+**adult-only**; the ≥100× threshold makes legit PED dilutions a non-issue. To regenerate, see the
+`parse_conc3.py` approach (pdfplumber table extract + continuation-line handling + canonical-name match).
+A companion dose-unit rule (from the "Drug Dose Units List") is a natural follow-up, not yet built.
+
 ---
 
 ## Key JS Functions

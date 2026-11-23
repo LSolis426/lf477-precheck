@@ -512,6 +512,52 @@ function serialToHMS(v) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+// ── Rule 35 reference: known drug concentrations (from the pharmacy "Drug Concentrations List") ──
+// drug → ['m' (mass, values in mg/mL) | 'a' (activity, values in units/mL), [documented final concentrations]].
+// Built from the adult list (merged concentration variants per drug). Used to catch GROSS errors only: a
+// concentration in the wrong unit family for the drug, or off by ≥100× from every documented value (an
+// order-of-magnitude unit slip, e.g. mg where mcg was meant). Legit dilution/pediatric variants are not flagged.
+const DRUG_CONC = {
+  adenosine:['m',[1,2,2.25,3]], alprostadil:['m',[0.002,0.005,0.01,0.0125,0.02]], alteplase:['m',[0.01,0.1,1]],
+  amiodarone:['m',[1.5,1.8,3]], argatroban:['m',[1]], atracurium:['m',[0.5,1,2,4,5]], bivalirudin:['m',[0.5,1,5]],
+  bumetanide:['m',[0.1,0.2,0.25]], cisatracurium:['m',[0.4,0.8,1,2]], clevidipine:['m',[0.5]],
+  dexmedetomidine:['m',[0.002,0.004]], diltiazem:['m',[1]], dobutamine:['m',[1,2,4]], dopamine:['m',[1.6,3.2,6.4]],
+  epinephrine:['m',[0.008,0.016,0.032,0.064]], eptifibatide:['m',[0.75,2]], esmolol:['m',[10,20]],
+  fenoldopam:['m',[0.04,0.08]], fentanyl:['m',[0.01,0.02,0.05]], furosemide:['m',[1,2,10]],
+  heparin:['a',[50,100]], hydromorphone:['m',[0.2,0.5,1]], insulin:['a',[1]], isoproterenol:['m',[0.004,0.008]],
+  ketamine:['m',[1,2,10]], labetalol:['m',[1,2,5]], lidocaine:['m',[4,8]], lorazepam:['m',[0.1,0.16,0.2,1]],
+  midazolam:['m',[0.5,1,5]], milrinone:['m',[0.2,0.4]], morphine:['m',[0.5,1,5]], naloxone:['m',[0.004,0.008,0.016]],
+  nesiritide:['m',[0.006]], nicardipine:['m',[0.1,0.2,0.5]], nitroglycerin:['m',[0.1,0.2,0.4]],
+  nitroprusside:['m',[0.2,0.4,0.5]], norepinephrine:['m',[0.016,0.032,0.064]],
+  octreotide:['m',[0.002,0.004,0.005,0.01,0.1]], pancuronium:['m',[0.0727273,0.12,0.4,0.5,1]],
+  pantoprazole:['m',[0.32,0.4,0.8]], pentobarbital:['m',[4,5,8,50]],
+  phenylephrine:['m',[0.04,0.08,0.16,0.2,0.32,0.4]], procainamide:['m',[4,8]], propofol:['m',[10]],
+  remifentanil:['m',[0.01,0.02,0.04,0.05]], rocuronium:['m',[1,2,5,10]],
+  sufentanil:['m',[0.001,0.002,0.005,0.025,0.05]], vasopressin:['a',[0.16,0.4,0.6,1]],
+  vecuronium:['m',[0.1,0.2,0.4,0.5,1]],
+};
+const R35_MASS = { ng:1e-6, mcg:0.001, ug:0.001, 'µg':0.001, 'μg':0.001, mg:1, g:1000, gram:1000, grams:1000 }; // → mg
+const R35_ACT = { milliunit:0.001, milliunits:0.001, munit:0.001, munits:0.001, mu:0.001, unit:1, units:1 };    // → units
+// Entered amount + unit → [family 'm'|'a', value in the family's base unit], or [null,null] if not mass/activity.
+function r35FamVal(amt, unit) {
+  const u = String(unit == null ? '' : unit).trim().toLowerCase();
+  if (u in R35_MASS) return ['m', amt * R35_MASS[u]];
+  if (u in R35_ACT) return ['a', amt * R35_ACT[u]];
+  return [null, null];
+}
+// Match a template Drug Name to a reference drug: the longest reference name contained in the letters-only name.
+const R35_KEYS = Object.keys(DRUG_CONC).sort((a, b) => b.length - a.length);
+function matchRefDrug(name) {
+  const n = String(name == null ? '' : name).toLowerCase().replace(/[^a-z]/g, '');
+  for (const k of R35_KEYS) if (n.includes(k)) return k;
+  return null;
+}
+// Pretty-print a reference ratio list for display.
+function r35Expected(fam, ratios) {
+  return ratios.map(r => fam === 'a' ? `${+r.toPrecision(4)} units/mL`
+    : (r < 1 ? `${+(r * 1000).toPrecision(4)} mcg/mL` : `${+r.toPrecision(4)} mg/mL`)).join(', ');
+}
+
 // Rate-based = dose unit ends in a per-minute or per-hour token (e.g. mg/hr, mcg/kg/min)
 function isRateBasedUnit(unit) {
   if (!unit) return false;
@@ -1698,6 +1744,42 @@ function validate(workbook) {
         }
       })();
 
+      // ── Rule 35: Entered concentration vs the drug's KNOWN concentration(s) ──
+      // For a recognized drug (reference from the pharmacy "Drug Concentrations List"), flag a GROSS error:
+      // the entered concentration (cols E–H) is in the wrong unit family (e.g. vasopressin in mg), or off by
+      // ≥100× from every documented value (an order-of-magnitude unit slip, e.g. propofol 10mcg/mL instead of
+      // 10mg/mL). Legit dilution / pediatric variants (within ~20×) are NOT flagged.
+      (function checkRule35(){
+        const refKey = matchRefDrug(drugName);
+        if (!refKey) return;
+        const cAmtRaw = row[C.CONC_AMT], cUnit = row[C.CONC_UNIT], dAmtRaw = row[C.DIL_AMT], dUnit = row[C.DIL_UNIT];
+        if (isEmpty(cAmtRaw) || isEmpty(dAmtRaw) || isEmpty(cUnit)) return; // no entered concentration to check
+        if (!isMLUnit(dUnit)) return;                                       // diluent must be mL to form a concentration
+        const cAmt = Number(String(cAmtRaw).replace(/,/g, '')), dAmt = Number(String(dAmtRaw).replace(/,/g, ''));
+        if (!isFinite(cAmt) || !isFinite(dAmt) || dAmt === 0) return;
+        const [fam, base] = r35FamVal(cAmt, cUnit);
+        if (!fam) return;                                                   // unrecognized concentration unit — skip
+        const [refFam, ratios] = DRUG_CONC[refKey];
+        const drugDisp = refKey.charAt(0).toUpperCase() + refKey.slice(1);
+        const expStr = r35Expected(refFam, ratios);
+        const enteredStr = `${cAmt} ${cUnit} / ${dAmt} ${dUnit}`;
+        if (fam !== refFam) {
+          allIssues.push({ rule: 35, ...loc, severity: 'err',
+            r35: { entered: enteredStr, expected: expStr, kind: 'family',
+              note: `${drugDisp} is dosed by ${refFam === 'a' ? 'activity (units)' : 'mass (mcg / mg)'}, but the entered concentration is in ${fam === 'a' ? 'units' : 'mass (mcg / mg)'} — check the unit.` },
+            msg: `${drugDisp} concentration "${enteredStr}" is the wrong unit type — expected ${expStr}.` });
+          return;
+        }
+        let fold = Infinity;
+        for (const d of ratios) { const f = Math.max((base / dAmt) / d, d / (base / dAmt)); if (f < fold) fold = f; }
+        if (fold >= 100) {
+          allIssues.push({ rule: 35, ...loc, severity: 'err',
+            r35: { entered: enteredStr, expected: expStr, kind: 'magnitude', fold: Math.round(fold),
+              note: `This is about ${Math.round(fold)}× off from every known ${drugDisp} concentration — most likely a unit slip (e.g. mg where mcg was meant). Verify against the actual vial.` },
+            msg: `${drugDisp} concentration "${enteredStr}" is ~${Math.round(fold)}× off from expected (${expStr}).` });
+        }
+      })();
+
       // ── Rule 16: Dose Unit & KVO Mode columns (I, T, AE, AT) must be letters or blank (no numbers) ──
       // These hold unit/mode text (e.g. "mcg/kg/min", "mL/hr", "Continue Primary Rate"). A digit here
       // usually means a numeric value was entered in the wrong column.
@@ -2290,6 +2372,8 @@ const RULE_INFO = {
   33: { title: 'Rule 33 — Rate Mode Pinned to the Wrong End of the List (space = top, ~ = bottom)', severity: 'warn' },
   // — Workbook Organization (34) —
   34: { title: 'Rule 34 — Care-Area Tabs Not in Alphabetical Order', severity: 'warn' },
+  // — Drug Reference Checks (35) —
+  35: { title: 'Rule 35 — Concentration Far Off the Drug\'s Known Value (likely unit error)', severity: 'err' },
 };
 
 function renderResults(issues) {
@@ -2742,6 +2826,15 @@ function renderResults(issues) {
                                  <span class="conc-chip ${kindClass}">${escHtml(i.r20.entered)}</span>
                                </div>
                                <div class="unit-compat-note">${escHtml(i.r20.note)}</div>`;
+                } else if (i.r35 !== undefined) {
+                  // Rule 35: entered concentration vs the drug's known concentration(s)
+                  issueCell = `<div class="unit-chips">
+                                 <span class="unit-chip-label">Entered (E–H):</span>
+                                 <span class="conc-chip conc-bad">${escHtml(i.r35.entered)}</span>
+                                 <span style="color:#9ca3af">expected:</span>
+                                 <span class="conc-chip conc-name">${escHtml(i.r35.expected)}</span>
+                               </div>
+                               <div class="unit-compat-note">${escHtml(i.r35.note)}</div>`;
                 } else if (i.r24token !== undefined) {
                   // Rule 21: show the token with the misspelled characters highlighted + suggestion
                   const wordHtml = buildSpellingHtml(i.r24token, i.r24wrong);
@@ -2999,6 +3092,8 @@ const RULE_DESC = {
   33:'The pump lists drugs alphabetically, so a <b>Rate Mode</b> entry is pinned with a prefix: a <b>leading space</b> sorts it to the <b>top</b> (space comes before letters), a leading <b>~</b> (tilde, which sorts after <code>z</code>) sorts it to the <b>bottom</b>. Flags a Rate Mode entry whose prefix pins it to the <b>opposite end</b> from where it\'s placed: entered <i>last</i> (meant for the bottom) but a leading space / plain name keeps it off the bottom → add <code>~</code>; or entered <i>first</i> (meant for the top) but a leading <code>~</code> drops it to the bottom → use a leading space instead. A plain Rate Mode simply left unpinned at the top is common and is <b>not</b> flagged.',
   // — Workbook Organization (34) —
   34:'Care-area tabs should be ordered <b>alphabetically</b>. Reads each sheet\'s care area (col B) in tab order — skipping empty placeholder tabs, and merging an overflow sheet that just continues the previous care area — and, when there are 2 or more care areas, flags if that sequence isn\'t alphabetical (case-insensitive). Shows the current tab order vs the alphabetical order so you can rearrange the tabs.',
+  // — Drug Reference Checks (35) —
+  35:'Checks the entered concentration (cols <code>E–H</code>) against a reference of each drug\'s known concentrations (from the pharmacy "Drug Concentrations List", ~50 common continuous-infusion drugs). Flags a recognized drug whose concentration is in the <b>wrong unit family</b> (e.g. vasopressin entered in <code>mg</code> instead of units) or is off by <b>≥100×</b> from every documented value — an order-of-magnitude unit slip such as <code>10mcg/mL</code> propofol (should be <code>10mg/mL</code>) or <code>200mg/50mL</code> dexmedetomidine (should be <code>mcg</code>). Normal dilution and pediatric variants (within ~20×) are <b>not</b> flagged; this only catches the big, dangerous unit errors.',
 };
 (function buildRulesPanel(){
   const body = document.getElementById('rules-body');
