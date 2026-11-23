@@ -600,8 +600,9 @@ const UNIT_SYNONYMS = {
   meq:'meq', meqs:'meq', mmol:'mmol', mmols:'mmol', mol:'mol', mols:'mol', mole:'mol', moles:'mol',
 };
 function normUnit(u) {
-  const s = String(u == null ? '' : u).trim().toLowerCase();
+  let s = String(u == null ? '' : u).trim().toLowerCase();
   if (!s) return '';
+  s = s.replace(/\s*\((e?s)\)$/, '').trim(); // "mL(s)" / "unit(s)" → optional-plural notation, drop it
   if (UNIT_SYNONYMS[s]) return UNIT_SYNONYMS[s];
   return (s.length > 1 && s.endsWith('s')) ? s.slice(0, -1) : s; // fallback: drop plural "s"
 }

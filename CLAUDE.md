@@ -343,8 +343,9 @@ Two outcomes, shown with colored chips in the Issue cell:
   concentration is the same** (e.g. name `1 mg / 1 mL` vs entered `100 mg / 100 mL`, both
   1 mg/mL). Flagged as "likely intentional — verify," not a hard error.
 
-Units are compared through `normUnit()`, which folds singular/plural, synonyms, and case
-(`units` == `unit`, `microgram` == `mcg`, `mL` == `ml`). For the **same-final-concentration (yellow)**
+Units are compared through `normUnit()`, which folds singular/plural, synonyms, case, and the
+optional-plural `(s)`/`(es)` notation (`units` == `unit`, `microgram` == `mcg`, `mL` == `ml`,
+`mL(s)` == `mL`). For the **same-final-concentration (yellow)**
 test, the two sides are converted to their unit family's base via `unitScale()` (mass `ng`/`mcg`/`mg`/`g`,
 activity `unit`/`milliunit`, volume `mL`/`L`, `mEq`, `mmol`/`mol`) before comparing — so equivalent
 concentrations written in **different units** match: `20 mcg / 1 mL` vs entered `5 mg / 250 mL` are both
