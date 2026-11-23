@@ -1635,10 +1635,15 @@ function validate(workbook) {
       // Rows whose dosing name isn't a concentration, or with nothing entered in E–H, are skipped.
       (function checkRule20(){
         if (isEmpty(dosingName)) return;
-        const m = String(dosingName).trim().match(/^([\d.,]+)\s*([A-Za-z]+)\s*\/\s*([\d.,]+)\s*([A-Za-z]+)$/);
-        if (!m) return; // dosing name is not a "amount unit / amount unit" concentration
+        // Denominator amount is optional: "10 mg / mL" means 10 mg per 1 mL, same as "10 mg / 1 mL".
+        const m = String(dosingName).trim().match(/^([\d.,]+)\s*([A-Za-z]+)\s*\/\s*([\d.,]+)?\s*([A-Za-z]+)$/);
+        if (!m) return; // dosing name is not a "amount unit / [amount] unit" concentration
+        // When the denominator amount is omitted, only treat it as a concentration (implied / 1) if the
+        // denominator is a VOLUME unit — otherwise "0.4 units / min" (a rate) or "2 mg / kg" (a weight-
+        // based dose) would be misread as a concentration. A written denominator number keeps old behavior.
+        if (m[3] == null && doseUnitFamily(m[4]) !== 'volume') return;
         const toNum = s => { const n = parseFloat(String(s).replace(/,/g,'')); return isFinite(n) ? n : NaN; };
-        const nAmt = toNum(m[1]), nUnit = m[2], nDil = toNum(m[3]), nDilUnit = m[4];
+        const nAmt = toNum(m[1]), nUnit = m[2], nDil = (m[3] != null ? toNum(m[3]) : 1), nDilUnit = m[4];
         if (!isFinite(nAmt) || !isFinite(nDil)) return;
 
         const cAmtRaw = row[C.CONC_AMT], cUnit = row[C.CONC_UNIT], cDilRaw = row[C.DIL_AMT], cDilUnit = row[C.DIL_UNIT];
@@ -1652,7 +1657,7 @@ function validate(workbook) {
         if (amountsEqual && unitOk) return; // full match — nothing to flag
 
         const cleanNum = s => String(s).replace(/,/g,'');
-        const nameStr = `${cleanNum(m[1])} ${nUnit} / ${cleanNum(m[3])} ${nDilUnit}`;
+        const nameStr = `${cleanNum(m[1])} ${nUnit} / ${nDil} ${nDilUnit}`;
         const cell = v => (v==null || v==='') ? '(blank)' : String(v);
         const enteredStr = `${cell(cAmtRaw)} ${cell(cUnit)} / ${cell(cDilRaw)} ${cell(cDilUnit)}`;
 

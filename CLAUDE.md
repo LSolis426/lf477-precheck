@@ -328,8 +328,13 @@ against the MultiCare file (all E/G cells are pure-letter units → no false pos
 
 ### Rule 15 — Dosing Name vs Entered Concentration
 Compares the concentration encoded in the Dosing Name (col D) against the entered
-concentration (cols E–H). The dosing name is parsed as `<amt> <unit> / <dilAmt> <dilUnit>`
-(e.g. `"1000 mcg / 250 mL"`; commas and missing spaces like `"100mL"` are tolerated).
+concentration (cols E–H). The dosing name is parsed as `<amt> <unit> / [<dilAmt>] <dilUnit>`
+(e.g. `"1000 mcg / 250 mL"`; commas and missing spaces like `"100mL"` are tolerated). The
+**denominator amount is optional** — `"10 mg / mL"` is read as `10 mg / 1 mL` — but only when the
+denominator is a **volume** unit (`doseUnitFamily(dilUnit) === 'volume'`), so a rate like
+`"0.4 units / min"` or a weight-based dose like `"2 mg / kg"` isn't misread as a concentration.
+(Before this, a dosing name with no denominator number was skipped entirely — e.g. UPMC PUH Purple
+propofol `"10 mg / mL"` vs entered `10 mcg / 1 mL` went uncaught.)
 Two outcomes, shown with colored chips in the Issue cell:
 - **RED** (`conc-bad`, counts as an error) — the name and E–H do not match and their **final
   concentration** (amt ÷ dilAmt) is also different, OR the units differ, OR E–H is not a valid
