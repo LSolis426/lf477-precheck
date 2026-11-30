@@ -284,6 +284,8 @@ These must never be blank: Care Area (B), Drug Name (C), Dosing Name (D), Primar
 
 **Consolidated render (2026-11-30).** Validation still pushes one issue **per missing field** (so the summary's error count is the true number of missing fields), but Rule 8 has a **special-render branch** (`Number(ruleNum)===8`, placed first in the chain) that groups those issues by `sheet + Excel row` and shows **one table row per drug entry**, with all its missing fields listed in a single "Missing Required Field(s)" cell (field label = `msg` up to `" is empty"`). The section badge shows the **entry** count, not the field count. On the Lexington file this collapses 99 rows → 49. Per the user: "consolidate … so it's less bulky."
 
+**Summary-line collapse (2026-11-30, follow-up).** The render then groups entries by their **exact missing-field set**. A set shared by **≥3 entries** is collapsed into a single `.r8-sumline` — e.g. "⚠️ 48 drug entries (in MRI) are all missing … KVO Mode (col AT), Quick Recall (col AV) — likely one fix"; care areas are named when ≤3 distinct. Only entries in **smaller** sets (<3) are listed individually in the detail table below (so a lone outlier like the Basic Infusion row, which also misses Care Area, still shows). If every entry shares one set, there is no table at all — just the one line. Lexington: 49 rows → **1 summary line + 1 detail row**.
+
 ### Rule 9 — Too Many Decimal Places
 Any numeric dose/limit value may have at most 3 decimal places (minimum precision 0.001). Uses `toPrecision(15)` to strip floating-point noise before checking.
 

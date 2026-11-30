@@ -86,6 +86,10 @@
   .miss-banner { margin: 14px 18px; padding: 14px 16px; background: #fffbeb; border: 1px solid #fcd34d;
     border-left: 4px solid #f59e0b; border-radius: 8px; color: #78350f; font-size: 13px; line-height: 1.5; }
   .miss-banner strong { color: #92400e; }
+  .r8-summary { margin: 12px 16px 6px; }
+  .r8-sumline { padding: 10px 14px; background: #fff7ed; border-left: 4px solid #f59e0b; border-radius: 6px;
+    margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #78350f; }
+  .r8-sumline strong { color: #92400e; }
   .pump-warning { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 22px;
     padding: 14px 18px; background: #fffbeb; border: 2px solid #111; border-radius: 8px; }
   .pump-warning .pw-icon { flex: none; font-size: 26px; line-height: 1.1; }
@@ -2503,21 +2507,43 @@ function renderResults(issues) {
           const g = groups.get(k);
           if (!g.fields.includes(field)) g.fields.push(field);
         }
-        const rows = [...groups.values()];
-        bodyHtml = `<table>
-          <thead><tr>
-            <th>Sheet / Care Area</th><th>Excel Row</th><th>Drug Name</th><th>Dosing Name</th><th>Missing Required Field(s)</th>
-          </tr></thead>
-          <tbody>
-            ${rows.map(g => `<tr>
-              <td><span class="sheet-tag">${escHtml(g.sheet)}</span>${escHtml(g.care || '—')}</td>
-              <td>${g.row}</td>
-              <td class="drug-col">${escHtml(g.drug || '—')}</td>
-              <td>${escHtml(g.dosing || '—')}</td>
-              <td><span class="msg-col">${g.fields.map(f => escHtml(f)).join(', ')}</span></td>
-            </tr>`).join('')}
-          </tbody>
-        </table>`;
+        const entries = [...groups.values()];
+        // Group entries by their EXACT missing-field set. A set shared by ≥3 entries is collapsed into one
+        // summary line (the common "whole care area is missing these columns" case); entries in smaller
+        // sets are still listed individually in the detail table below.
+        const bySet = new Map();
+        for (const g of entries) {
+          const sig = g.fields.slice().sort().join(' | ');
+          if (!bySet.has(sig)) bySet.set(sig, { fields: g.fields, entries: [] });
+          bySet.get(sig).entries.push(g);
+        }
+        const common = [...bySet.values()].filter(s => s.entries.length >= 3).sort((a, b) => b.entries.length - a.entries.length);
+        const rest = [...bySet.values()].filter(s => s.entries.length < 3).flatMap(s => s.entries).sort((a, b) => a.row - b.row);
+        let html = '';
+        if (common.length) {
+          html += '<div class="r8-summary">' + common.map(s => {
+            const cares = [...new Set(s.entries.map(e => String(e.care || '').trim()).filter(Boolean))];
+            const careTxt = cares.length && cares.length <= 3 ? ` (in ${cares.map(escHtml).join(', ')})` : '';
+            return `<div class="r8-sumline">⚠️ <strong>${s.entries.length} drug entries</strong>${careTxt} are all missing the same required field${s.fields.length > 1 ? 's' : ''}: <strong>${s.fields.map(escHtml).join(', ')}</strong> — likely one fix (fill ${s.fields.length > 1 ? 'those columns' : 'that column'} for the whole group).</div>`;
+          }).join('') + '</div>';
+        }
+        if (rest.length) {
+          html += `<table>
+            <thead><tr>
+              <th>Sheet / Care Area</th><th>Excel Row</th><th>Drug Name</th><th>Dosing Name</th><th>Missing Required Field(s)</th>
+            </tr></thead>
+            <tbody>
+              ${rest.map(g => `<tr>
+                <td><span class="sheet-tag">${escHtml(g.sheet)}</span>${escHtml(g.care || '—')}</td>
+                <td>${g.row}</td>
+                <td class="drug-col">${escHtml(g.drug || '—')}</td>
+                <td>${escHtml(g.dosing || '—')}</td>
+                <td><span class="msg-col">${g.fields.map(f => escHtml(f)).join(', ')}</span></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>`;
+        }
+        bodyHtml = html;
       }
     } else if (Number(ruleNum) === 1) {
       // Special rendering: show each duplicate group in its own bordered box
