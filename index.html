@@ -1221,7 +1221,7 @@ function validate(workbook) {
         // Rules 6 & 5 — feed the pump display-order checks (drug list gets alphabetized).
         const ordKey = `${sheetName}|||${String(care||'').trim()}|||${String(row[C.DRUG_NAME]||'').trim()}`;
         if (!dosingGroups.has(ordKey)) dosingGroups.set(ordKey, []);
-        dosingGroups.get(ordKey).push({ dosing: String(row[C.DOSING_NAME]||''), row: ri + 1 });
+        dosingGroups.get(ordKey).push({ dosing: String(row[C.DOSING_NAME]||''), row: ri + 1, unit: String(row[C.PRI_UNIT]||'') });
         const caKey13 = `${sheetName}|||${String(care||'').trim()}`;
         if (!drugOrderMap.has(caKey13)) drugOrderMap.set(caKey13, { sheet: sheetName, care, drugs: [] });
         const d13 = drugOrderMap.get(caKey13);
@@ -1290,7 +1290,7 @@ function validate(workbook) {
       // ── Rule 6: Collect dosing names per (sheet, care area, drug) ───────
       const ordKey = `${sheetName}|||${String(careArea||'').trim()}|||${String(drugName||'').trim()}`;
       if (!dosingGroups.has(ordKey)) dosingGroups.set(ordKey, []);
-      dosingGroups.get(ordKey).push({ dosing: String(dosingName||''), row: excelRow });
+      dosingGroups.get(ordKey).push({ dosing: String(dosingName||''), row: excelRow, unit: String(row[C.PRI_UNIT]||'') });
 
       // ── Rule 5: Collect drug names per (sheet, care area) in template order
       if (!isEmpty(drugName) && !isRateModeName(drugName)) {
@@ -2220,6 +2220,30 @@ function validate(workbook) {
     const concOk = concs.every(Boolean) && concs.every(c => c.numFam === concs[0].numFam && c.denFam === concs[0].denFam);
     const ascByConc = concOk && concs.every((c, i) => i === 0 || c.conc >= concs[i - 1].conc - EPS(c.conc));
     if (ascByNum || ascByConc) continue; // ordered by at least one sensible measure
+
+    // Dose-unit grouping: if the dosings are deliberately grouped by their Primary Dose Unit (col I) —
+    // e.g. all *mcg/kg/min* together, then all *mg/kg/hr* together — and each group is internally ordered
+    // smallest→largest, that's an intentional layout, not a sorting error. Numbers across different dose
+    // units aren't comparable anyway, so don't recommend reordering across the groups.
+    const uKey = e => String(e.unit || '').trim().toLowerCase();
+    const units = entries.map(uKey);
+    if (new Set(units).size >= 2) {
+      // "Blocked" = each dose unit's entries are contiguous (not interleaved).
+      const closed = new Set(); let blocked = true;
+      for (let i = 0; i < units.length; i++) {
+        if (i > 0 && units[i] !== units[i - 1]) closed.add(units[i - 1]);
+        if (closed.has(units[i])) { blocked = false; break; }
+      }
+      // Within each block, consecutive entries must ascend by written number OR final concentration.
+      let blocksOrdered = blocked;
+      for (let i = 1; blocked && blocksOrdered && i < entries.length; i++) {
+        if (units[i] !== units[i - 1]) continue; // block boundary — don't compare across dose units
+        const numOk = parsed[i].num >= parsed[i - 1].num - EPS(parsed[i].num);
+        const cOk = concOk && concs[i].conc >= concs[i - 1].conc - EPS(concs[i].conc);
+        if (!numOk && !cOk) blocksOrdered = false;
+      }
+      if (blocked && blocksOrdered) continue; // intentionally grouped by dose unit, each group ordered → OK
+    }
     // Out of order both ways → recommend smallest→largest by actual concentration (fall back to written number).
     const key = concOk ? (i => concs[i].conc) : (i => parsed[i].num);
     const idx = entries.map((_, i) => i).sort((a, b) => (key(a) - key(b)) || (a - b));
@@ -2249,10 +2273,13 @@ function validate(workbook) {
       e.info = info;
       if (!info.base) continue;
       const tags = indicationTags(e.name);
+      // Delivery mode: a "Bag" and a "Syringe" version of the same drug are different infusion setups and
+      // legitimately have different limits, so never compare them (nor either against a plain entry).
+      const mode = /syringe/i.test(e.name) ? 'syringe' : /bag/i.test(e.name) ? 'bag' : '';
       const careKey = `${e.sheet}|||${String(e.care || '').trim().toLowerCase()}`;
-      const cl = clusters.find(k => k.careKey === careKey && k.prefix === info.prefix && k.tags === tags
+      const cl = clusters.find(k => k.careKey === careKey && k.prefix === info.prefix && k.tags === tags && k.mode === mode
         && k.members.some(m => similarBase(m.info.base, info.base)));
-      if (cl) cl.members.push(e); else clusters.push({ careKey, prefix: info.prefix, tags, members: [e] });
+      if (cl) cl.members.push(e); else clusters.push({ careKey, prefix: info.prefix, tags, mode, members: [e] });
     }
     // Within each cluster, group by normalized Primary Dose Unit (col I) and flag differing limits.
     for (const cl of clusters) {
@@ -2311,10 +2338,18 @@ function validate(workbook) {
       const curKey = seq.map(s => s.care.toLowerCase()).join('\x00');
       const sortedKey = sorted.map(s => s.care.toLowerCase()).join('\x00');
       if (curKey !== sortedKey) {
+        // Alternative to reordering tabs: pin the FIRST tab's care area first with a LEADING SPACE in
+        // col B (a space sorts before letters). This is valid only when the remaining care areas are
+        // already in alphabetical order among themselves — then " " + first, then the rest, is itself
+        // alphabetical and matches the current tab order, so no tab needs to move.
+        const rest = seq.slice(1);
+        const restInOrder = rest.every((s, i) => i === 0 || rest[i - 1].care.toLowerCase() <= s.care.toLowerCase());
+        const spaceFix = restInOrder ? seq[0].care : null;
         allIssues.push({
           rule: 34, severity: 'warn',
-          r34: { current: seq.map(s => s.care), sorted: sorted.map(s => s.care) },
-          msg: `Care-area tabs are not in alphabetical order. Current: ${seq.map(s => s.care).join(', ')}. Alphabetical: ${sorted.map(s => s.care).join(', ')}.`,
+          r34: { current: seq.map(s => s.care), sorted: sorted.map(s => s.care), spaceFix },
+          msg: `Care-area tabs are not in alphabetical order. Current: ${seq.map(s => s.care).join(', ')}. Alphabetical: ${sorted.map(s => s.care).join(', ')}.`
+             + (spaceFix ? ` Or add a space in front of "${spaceFix}" (col B) so it alphabetizes first.` : ''),
         });
       }
     }
@@ -2767,10 +2802,13 @@ function renderResults(issues) {
       } else {
         const i = ruleIssues[0];
         const arrow = arr => arr.map(c => `<code>${escHtml(c)}</code>`).join(' <span style="color:#9ca3af">→</span> ');
+        const fix = i.r34.spaceFix
+          ? `Reorder the sheet tabs so the care areas read alphabetically — <b>or</b> add a space in front of <code>${escHtml(i.r34.spaceFix)}</code> (col B) so it alphabetizes first, keeping the current tab order.`
+          : `Reorder the sheet tabs so the care areas read alphabetically.`;
         bodyHtml = `<div class="miss-banner">⚠️ <strong>Care-area tabs are not in alphabetical order.</strong><br>
             <div style="margin-top:6px;">Current order: ${arrow(i.r34.current)}</div>
             <div style="margin-top:3px;">Alphabetical: ${arrow(i.r34.sorted)}</div>
-            <div style="margin-top:6px;">Reorder the sheet tabs so the care areas read alphabetically.</div></div>`;
+            <div style="margin-top:6px;">${fix}</div></div>`;
       }
     } else {
       // Standard rendering for all other rules

@@ -263,6 +263,14 @@ magnitude-only sort — the 20 removed were all false positives (same-concentrat
 Amiodarone `450mg/250mL` & `360mg/200mL` both 1.8 mg/mL, or concentration-ascending pairs like Esmolol
 10→20 mg/mL); **0** new flags. Remaining flags (16→8, 32→16→8, 0.5→0.1, …) are all genuine.
 
+**Dose-unit grouping (2026-11-30).** Each `dosingGroups` entry now also carries its Primary Dose Unit
+(`unit`, col I). Before flagging, if the dosings are deliberately grouped by dose unit — the units form
+**contiguous blocks** (not interleaved) and **each block is internally ascending** (by written number or
+concentration) — Rule 7 skips, because numbers across different dose units aren't comparable and the layout
+is intentional (user: "keep the dose units together"). Example (Boston Children's Ketamine): `5 *mcg/kg/min*`,
+`10 *mcg/kg/min*`, `5 *mg/kg/hr*`, `10 *mg/kg/hr*` — two ordered blocks, not flagged. Library impact: 54→50
+flags, the 4 removed all genuinely dose-unit-grouped; 0 added.
+
 ## Required Fields & Formatting (8–10)
 
 ### Rule 8 — Required Fields Missing
@@ -575,6 +583,10 @@ only by name-derived indication tags; the 3870 **does** have care-area columns, 
 the care area. Without it, the *same drug in Adult vs Pediatric vs NICU* would be compared and flagged even
 though those limits legitimately differ — this is exactly the rule's own stated exclusion ("different
 indication or **care area** are not compared"). Rate Mode placeholders are skipped (no parseable base).
+**Delivery mode (2026-11-30):** the cluster key also includes a `mode` derived from the name — `syringe`
+(`/syringe/i`), `bag` (`/bag/i`), or `''` — so a **Bag** and a **Syringe** version of the same drug (which
+always have different limits) are never compared, nor either against a plain entry. Fixes PMPH
+`PHENYLephrineBag` vs `PHENYLephrineSyringe` false positive; library impact 239→238, 0 added.
 
 **Render**: an `ord-group`-style box per cluster (base + prefix + dose unit + sheet tag) with a compact table
 — one row per member (name + row chip), one column per differing field, differing cells marked `.r31-diff`
@@ -641,6 +653,12 @@ most templates leave the default `Care Area 1/2/3` tab names while the real care
 many "3 Care Area" files have only one populated care area plus empty placeholder tabs. **Calibration:** of
 the 203 REVISIONS templates, 50 have 2+ populated care areas; **16** flag (e.g. `[Pediatric, Adult ICU]`,
 `[Adult, PEDS, NICU]`, `[PEDS, NICU]`) — all genuine non-alphabetical orderings.
+**Leading-space alternative (2026-11-30):** when the care areas *after* the first are already in order
+among themselves, pinning the first tab's care area first with a **leading space** in col B (space sorts
+before letters) makes the sequence alphabetical without moving tabs. In that case `r34.spaceFix` holds the
+first care area and the banner adds "…*or* add a space in front of `X` so it alphabetizes first." (e.g.
+Methodist Southlake `[MRI, Anesthesia]` → "add a space in front of MRI"). Not offered when a space on the
+first wouldn't sort the rest (e.g. `[Adult, PEDS, NICU]`, where PEDS/NICU are the problem).
 
 ### Rule 35 — Concentration Far Off the Drug's Known Value (likely unit error)
 Per-row (severity `err`). Checks the entered concentration (cols E–H) against a reference of ~49 common
