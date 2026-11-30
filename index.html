@@ -86,10 +86,18 @@
   .miss-banner { margin: 14px 18px; padding: 14px 16px; background: #fffbeb; border: 1px solid #fcd34d;
     border-left: 4px solid #f59e0b; border-radius: 8px; color: #78350f; font-size: 13px; line-height: 1.5; }
   .miss-banner strong { color: #92400e; }
-  .r8-summary { margin: 12px 16px 6px; }
-  .r8-sumline { padding: 10px 14px; background: #fff7ed; border-left: 4px solid #f59e0b; border-radius: 6px;
-    margin-bottom: 6px; font-size: 13px; line-height: 1.45; color: #78350f; }
-  .r8-sumline strong { color: #92400e; }
+  .r8-group { margin: 12px 16px 0; }
+  .r8-group > summary { list-style: none; cursor: pointer; padding: 10px 14px; background: #fff7ed;
+    border-left: 4px solid #f59e0b; border-radius: 6px; font-size: 13px; line-height: 1.45; color: #78350f; }
+  .r8-group > summary::-webkit-details-marker { display: none; }
+  .r8-group > summary::marker { content: ''; }
+  .r8-group > summary:hover { background: #ffedd5; }
+  .r8-group > summary strong { color: #92400e; }
+  .r8-group > summary .r8-toggle { color: #b45309; font-weight: 700; white-space: nowrap; margin-left: 4px; }
+  .r8-group[open] > summary .r8-show { display: none; }
+  .r8-group:not([open]) > summary .r8-hide { display: none; }
+  .r8-group:not([open]) > .r8-grouptable { display: none; } /* explicit: some CSS overrides the UA details-hide */
+  .r8-grouptable { padding: 2px 2px 8px; }
   .pump-warning { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 22px;
     padding: 14px 18px; background: #fffbeb; border: 2px solid #111; border-radius: 8px; }
   .pump-warning .pw-icon { flex: none; font-size: 26px; line-height: 1.1; }
@@ -2521,11 +2529,25 @@ function renderResults(issues) {
         const rest = [...bySet.values()].filter(s => s.entries.length < 3).flatMap(s => s.entries).sort((a, b) => a.row - b.row);
         let html = '';
         if (common.length) {
-          html += '<div class="r8-summary">' + common.map(s => {
+          html += common.map(s => {
             const cares = [...new Set(s.entries.map(e => String(e.care || '').trim()).filter(Boolean))];
             const careTxt = cares.length && cares.length <= 3 ? ` (in ${cares.map(escHtml).join(', ')})` : '';
-            return `<div class="r8-sumline">⚠️ <strong>${s.entries.length} drug entries</strong>${careTxt} are all missing the same required field${s.fields.length > 1 ? 's' : ''}: <strong>${s.fields.map(escHtml).join(', ')}</strong> — likely one fix (fill ${s.fields.length > 1 ? 'those columns' : 'that column'} for the whole group).</div>`;
-          }).join('') + '</div>';
+            const n = s.entries.length;
+            // Expandable drop-down: the compact summary line is the <summary>; its entries are revealed on click.
+            const rowsHtml = s.entries.slice().sort((a, b) => a.row - b.row).map(g => `<tr>
+                <td><span class="sheet-tag">${escHtml(g.sheet)}</span>${escHtml(g.care || '—')}</td>
+                <td>${g.row}</td>
+                <td class="drug-col">${escHtml(g.drug || '—')}</td>
+                <td>${escHtml(g.dosing || '—')}</td>
+              </tr>`).join('');
+            return `<details class="r8-group">
+              <summary>⚠️ <strong>${n} drug entries</strong>${careTxt} are all missing the same required field${s.fields.length > 1 ? 's' : ''}: <strong>${s.fields.map(escHtml).join(', ')}</strong> — likely one fix (fill ${s.fields.length > 1 ? 'those columns' : 'that column'} for the whole group).<span class="r8-toggle"><span class="r8-show">▸ show the ${n}</span><span class="r8-hide">▾ hide</span></span></summary>
+              <div class="r8-grouptable"><table>
+                <thead><tr><th>Sheet / Care Area</th><th>Excel Row</th><th>Drug Name</th><th>Dosing Name</th></tr></thead>
+                <tbody>${rowsHtml}</tbody>
+              </table></div>
+            </details>`;
+          }).join('');
         }
         if (rest.length) {
           html += `<table>
