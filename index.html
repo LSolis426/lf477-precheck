@@ -2483,11 +2483,43 @@ function renderResults(issues) {
           ? `${ruleIssues.length} care area${ruleIssues.length !== 1 ? 's' : ''}`
           : Number(ruleNum) === 7
           ? `${ruleIssues.length} drug${ruleIssues.length !== 1 ? 's' : ''}`
+          : Number(ruleNum) === 8
+          ? (() => { const n = new Set(ruleIssues.map(i => `${i.sheet}\x00${i.row}`)).size; return `${n} entr${n !== 1 ? 'ies' : 'y'}`; })()
           : `${ruleIssues.length} issue${ruleIssues.length !== 1 ? 's' : ''}`;
 
     let bodyHtml;
 
-    if (Number(ruleNum) === 1) {
+    if (Number(ruleNum) === 8) {
+      // Consolidated rendering: ONE row per drug entry, listing all of its missing required fields in a
+      // single cell (instead of a separate row per field). Groups every Rule 8 issue by sheet + Excel row.
+      if (ruleIssues.length === 0) {
+        bodyHtml = '<div class="ok-banner">✅ No required fields are missing.</div>';
+      } else {
+        const groups = new Map();
+        for (const i of ruleIssues) {
+          const k = `${i.sheet}\x00${i.row}`;
+          if (!groups.has(k)) groups.set(k, { sheet: i.sheet, care: i.care, row: i.row, drug: i.drug, dosing: i.dosing, fields: [] });
+          const field = String(i.msg).split(' is empty')[0].trim(); // e.g. "KVO Mode (col AT)"
+          const g = groups.get(k);
+          if (!g.fields.includes(field)) g.fields.push(field);
+        }
+        const rows = [...groups.values()];
+        bodyHtml = `<table>
+          <thead><tr>
+            <th>Sheet / Care Area</th><th>Excel Row</th><th>Drug Name</th><th>Dosing Name</th><th>Missing Required Field(s)</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(g => `<tr>
+              <td><span class="sheet-tag">${escHtml(g.sheet)}</span>${escHtml(g.care || '—')}</td>
+              <td>${g.row}</td>
+              <td class="drug-col">${escHtml(g.drug || '—')}</td>
+              <td>${escHtml(g.dosing || '—')}</td>
+              <td><span class="msg-col">${g.fields.map(f => escHtml(f)).join(', ')}</span></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+      }
+    } else if (Number(ruleNum) === 1) {
       // Special rendering: show each duplicate group in its own bordered box
       if (ruleIssues.length === 0) {
         bodyHtml = '<div class="ok-banner">✅ No duplicate Drug + Dosing Name combinations found.</div>';
