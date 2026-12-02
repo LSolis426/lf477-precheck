@@ -329,6 +329,15 @@ against `MultiCare Corporate 3870 DERS 06.30.26.xlsx`, where PEDIATRIC F5–F8 (
 dexmedeTOMidine) contain `"mcg"` and are correctly flagged, while numeric F/H cells
 elsewhere are not.
 
+**Swap detection (2026-12-02).** Rules 13 & 14 share one block. A **swap** — a clean number in the
+unit column AND a unit (letters) in the amount column — is reported as **one** Rule 13 message
+("Conc Unit (col E) and Conc Amount (col F) are swapped — switch them: E has the number (…) and F has
+the unit (…)") instead of the generic amount-not-a-number (13) + unit-has-a-number (14) pair; the
+generic Rule 13 **and** Rule 14 checks `continue` for a column whose pair is a swap. `concSwap`/`dilSwap`
+are computed once and gate both loops. On CHI St Vincent (every row has E=number/F=unit): Rule 13 stays
+52 (now swap messages), Rule 14 → 0. Library-wide **all 93** Rule 14 flags were clean swaps (verified),
+so Rule 14 → 0 and Rule 13 count is unchanged (156) — the swaps were already counted on the F/H side.
+
 ### Rule 14 — Conc Unit (col E) & Diluent Unit (col G) Must Be Letters or Blank
 The mirror of Rule 13. Columns E (Conc Unit) and G (Diluent Unit) hold only the unit
 text (e.g. `"mg"`, `"mcg"`, `"mL"`) — each must be blank or contain **no digits**. A

@@ -1647,20 +1647,38 @@ function validate(workbook) {
         });
       }
 
+      // ── Rules 13 & 14: Conc / Diluent amount & unit columns ──
+      // Amount columns (F, H) hold numbers; unit columns (E, G) hold unit text. A SWAP — a clean number
+      // in the unit column AND a unit (letters) in the amount column — means the two were entered in the
+      // wrong columns, so we report one "switch them" message (as Rule 13) instead of the generic
+      // amount-not-a-number (Rule 13) + unit-has-a-number (Rule 14) pair.
+      const isNumCell = v => typeof v === 'number'
+        ? isFinite(v)
+        : /^[+-]?(\d+\.?\d*|\.\d+)$/.test(String(v).trim());
+      const concSwap = !isEmpty(row[C.CONC_AMT]) && /[a-zA-Z]/.test(String(row[C.CONC_AMT]))
+        && !isEmpty(row[C.CONC_UNIT]) && isNumCell(row[C.CONC_UNIT]);
+      const dilSwap  = !isEmpty(row[C.DIL_AMT])  && /[a-zA-Z]/.test(String(row[C.DIL_AMT]))
+        && !isEmpty(row[C.DIL_UNIT])  && isNumCell(row[C.DIL_UNIT]);
+      if (concSwap) {
+        allIssues.push({ rule: 13, ...loc,
+          msg: `Conc Unit (col E) and Conc Amount (col F) are swapped — switch them: E has the number (${row[C.CONC_UNIT]}) and F has the unit ("${row[C.CONC_AMT]}"). The number belongs in F and the unit in E.` });
+      }
+      if (dilSwap) {
+        allIssues.push({ rule: 13, ...loc,
+          msg: `Diluent Unit (col G) and Diluent Amount (col H) are swapped — switch them: G has the number (${row[C.DIL_UNIT]}) and H has the unit ("${row[C.DIL_AMT]}"). The number belongs in H and the unit in G.` });
+      }
+
       // ── Rule 13: Conc Amount (col F) & Diluent Amount (col H) must be a number or blank ──
-      // These columns hold numeric amounts only. Text like "mcg" or "mL" belongs in the matching
-      // unit column (E for F, G for H) — a letter/unit value in an amount column is a data-entry error.
+      // (A column whose pair is already reported as a swap is skipped — covered by the swap message above.)
       const amountChecks = [
-        { idx: C.CONC_AMT, label: 'Conc Amount (col F)',    unitCol: 'Conc Unit (col E)' },
-        { idx: C.DIL_AMT,  label: 'Diluent Amount (col H)', unitCol: 'Diluent Unit (col G)' },
+        { idx: C.CONC_AMT, label: 'Conc Amount (col F)',    unitCol: 'Conc Unit (col E)',    swap: concSwap },
+        { idx: C.DIL_AMT,  label: 'Diluent Amount (col H)', unitCol: 'Diluent Unit (col G)', swap: dilSwap },
       ];
-      for (const { idx, label, unitCol } of amountChecks) {
+      for (const { idx, label, unitCol, swap } of amountChecks) {
+        if (swap) continue;
         const amt = row[idx];
         if (isEmpty(amt)) continue;
-        const amtIsNumber = typeof amt === 'number'
-          ? isFinite(amt)
-          : /^[+-]?(\d+\.?\d*|\.\d+)$/.test(String(amt).trim());
-        if (!amtIsNumber) {
+        if (!isNumCell(amt)) {
           allIssues.push({ rule: 13, ...loc,
             msg: `${label} = "${amt}" must be a number or left blank — it cannot contain letters or units (e.g. "mcg", "mL"). The unit belongs in ${unitCol}.`
           });
@@ -1668,14 +1686,13 @@ function validate(workbook) {
       }
 
       // ── Rule 14: Conc Unit (col E) & Diluent Unit (col G) must be letters or blank (no numbers) ──
-      // These are unit columns (e.g. "mg", "mcg", "mL"). A digit here usually means a numeric amount
-      // was entered in the unit column by mistake — the amount belongs in the matching amount column
-      // (F for E, H for G). Mirror of Rule 13.
+      // (A column whose pair is already reported as a swap is skipped — the swap message covers it.)
       const unitChecks = [
-        { idx: C.CONC_UNIT, label: 'Conc Unit (col E)',    amtCol: 'Conc Amount (col F)' },
-        { idx: C.DIL_UNIT,  label: 'Diluent Unit (col G)', amtCol: 'Diluent Amount (col H)' },
+        { idx: C.CONC_UNIT, label: 'Conc Unit (col E)',    amtCol: 'Conc Amount (col F)',    swap: concSwap },
+        { idx: C.DIL_UNIT,  label: 'Diluent Unit (col G)', amtCol: 'Diluent Amount (col H)', swap: dilSwap },
       ];
-      for (const { idx, label, amtCol } of unitChecks) {
+      for (const { idx, label, amtCol, swap } of unitChecks) {
+        if (swap) continue;
         const unit = row[idx];
         if (isEmpty(unit)) continue;
         if (/\d/.test(String(unit))) {
