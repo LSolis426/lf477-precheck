@@ -156,11 +156,22 @@ block.
 ### Rule 4 — Name Too Long for Display Field
 Care Area, Drug Name, and Dosing Name each have a physical pixel-width limit on the pump screen. Each character has a known capacity (how many of that character fit):
 
-- **Flagging threshold:** fill ratio > **1.063** (shared constant `NAME_FIT_THRESHOLD`, used for both the flag and the red-overflow split). Set to the conservative edge — see the calibration note below. The Rule 4 section header carries a reminder to **verify flagged names in the emulator** before acting.
-- **Split threshold for highlighting:** same `NAME_FIT_THRESHOLD` (1.063)
+- **Flagging threshold:** fill ratio > **1.076** (shared constant `NAME_FIT_THRESHOLD`, used for both the flag and the red-overflow split). The Rule 4 section header carries a reminder to **verify flagged names in the emulator** before acting.
+- **Split threshold for highlighting:** same `NAME_FIT_THRESHOLD` (1.076)
 - **Display:** The Issue cell shows the name with a monospace font; characters that fit are normal, characters that overflow are **red with underline**. Hovering shows tooltip.
 
-Character capacities are Tallman-lettering aware (uppercase and lowercase have separate tables). Non-letter characters (digits, spaces, symbols) use `OTHER_CAP` = **28** (they're narrower than most letters, so more fit per line).
+Character capacities are Tallman-lettering aware (uppercase and lowercase have separate tables). Non-letter characters (digits, spaces, symbols) use `OTHER_CAP` = **25** (they're narrower than most letters, so more fit per line).
+
+**Recalibration (2026-12-03) — actual-pump cuts on symbol-heavy names.** Three real-pump measurements on
+concentration/percent/weight-band dosing names showed the pump truncates them *earlier* than the model
+predicted, because `OTHER_CAP`=28 made digits/spaces/parens too narrow: `"0.2 gram/mL (20%) (<100 kg)"`
+fits only `"…(<100 "` (cuts `kg)`), `"0.8 mg/mL (CONCentrated)"` cuts `d)`, `"0.513 mEq/mL (3%) (<50 kg)"`
+cuts `g)`. A grid search over `OTHER_CAP` × threshold found **`OTHER_CAP`=25 the only value** where one
+threshold splits all three correctly *and* keeps every prior anchor (fits: `NORepinephri mcg/kg/mn`=1.074,
+` Wt Based: 0.075 mg/mLa`=1.066; truncations: `LORazepam (concentrated)`=1.078); feasible window
+[1.074, 1.078), midpoint **1.076**. Verified on the actual MUHC file (all 6 mannitol/NaCl rows split at the
+real cut) and across the REVISIONS library: distinct flagged names 11 → 15 (the symbol-heavy long ones the
+old model under-flagged), no flood. This supersedes the older 1.063 / `OTHER_CAP`=28 figures below.
 
 **Model calibration — the digit-vs-letter problem (2026).** Two confirmed pump behaviors could NOT both be satisfied by any single threshold with the old model (`OTHER_CAP` = 20):
 - Digit/punctuation-heavy `" Wt Based: 0.075 mg/mLa"` **fit** entirely (emulator-confirmed) — implied capacity ≥ ~1.18 in the old model.
