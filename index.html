@@ -1126,7 +1126,9 @@ function validate(workbook) {
     let ca = null;
     for (let r = 3; r <= Math.min(rng.e.r, 400); r++) {
       const cell = ws[XLSX.utils.encode_cell({ r, c: C.CARE_AREA })];
-      if (cell && cell.v != null && String(cell.v).trim() !== '') { ca = String(cell.v).trim(); break; }
+      // Strip only TRAILING whitespace — a LEADING space is intentional (it pins the care area first
+      // alphabetically, the fix this rule itself recommends), so it must be kept for the sort below.
+      if (cell && cell.v != null && String(cell.v).trim() !== '') { ca = String(cell.v).replace(/\s+$/, ''); break; }
     }
     if (ca) tabCareAreas.push({ sheet: sheetName, care: ca });
   }
@@ -2898,7 +2900,9 @@ function renderResults(issues) {
         bodyHtml = '<div class="ok-banner">✅ Care-area tabs are in alphabetical order.</div>';
       } else {
         const i = ruleIssues[0];
-        const arrow = arr => arr.map(c => `<code>${escHtml(c)}</code>`).join(' <span style="color:#9ca3af">→</span> ');
+        // Reveal a leading space (invisible but meaningful for sort order) as a small marker.
+        const revLead = s => /^\s/.test(s) ? `<span class="ws-trail" title="leading space">·</span>${escHtml(s.replace(/^\s+/, ''))}` : escHtml(s);
+        const arrow = arr => arr.map(c => `<code>${revLead(c)}</code>`).join(' <span style="color:#9ca3af">→</span> ');
         const fix = i.r34.spaceFix
           ? `Reorder the sheet tabs so the care areas read alphabetically — <b>or</b> add a space in front of <code>${escHtml(i.r34.spaceFix)}</code> (col B) so it alphabetizes first, keeping the current tab order.`
           : `Reorder the sheet tabs so the care areas read alphabetically.`;

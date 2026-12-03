@@ -673,6 +673,14 @@ first care area and the banner adds "…*or* add a space in front of `X` so it a
 Methodist Southlake `[MRI, Anesthesia]` → "add a space in front of MRI"). Not offered when a space on the
 first wouldn't sort the rest (e.g. `[Adult, PEDS, NICU]`, where PEDS/NICU are the problem).
 
+**Preserve the leading space (2026-12-03) — critical.** The collection reads col B with
+`.replace(/\s+$/, '')` (strip **trailing** only), NOT `.trim()` — a `.trim()` here deletes the very
+leading space this rule tells users to add, so after following the advice the file still flagged
+(Bassett `" MRI"` → read as `"MRI"` → still "MRI vs Anesthesia"). With the leading space kept, the
+case-insensitive sort puts `" MRI"` before `"Anesthesia"` and it clears. The banner's `revLead` helper
+shows a `.ws-trail` marker for any leading space so it's visible when a flag remains. (This also made JFK,
+which already used the trick, clear.) Empty-check still uses `.trim() !== ''`.
+
 ### Rule 35 — Concentration Far Off the Drug's Known Value (likely unit error)
 Per-row (severity `err`). Checks the entered concentration (cols E–H) against a reference of ~49 common
 continuous-infusion drugs' known concentrations, built from the pharmacy **"Drug Concentrations List"** PDF.
