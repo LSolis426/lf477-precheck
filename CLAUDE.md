@@ -271,6 +271,10 @@ is intentional (user: "keep the dose units together"). Example (Boston Children'
 `10 *mcg/kg/min*`, `5 *mg/kg/hr*`, `10 *mg/kg/hr*` — two ordered blocks, not flagged. Library impact: 54→50
 flags, the 4 removed all genuinely dose-unit-grouped; 0 added.
 
+**"Recommended, not required" note (2026-12-03).** Rule 7's special-render body opens with a blue `.r7-note`
+banner: the ordering is a recommendation, not a requirement — a pharmacist may intentionally prefer
+largest → smallest (or another) order — confirm before changing. Same caveat added to `RULE_DESC[7]`.
+
 ## Required Fields & Formatting (8–10)
 
 ### Rule 8 — Required Fields Missing

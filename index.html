@@ -135,6 +135,9 @@
 
   /* Rule 10 ordering groups */
   .ord-groups-wrap { padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .r7-note { margin: 12px 16px 0; padding: 10px 14px; background: #eff6ff; border-left: 4px solid #3b82f6;
+    border-radius: 6px; font-size: 13px; line-height: 1.45; color: #1e3a5f; }
+  .r7-note strong { color: #1e40af; }
   .ord-group { border: 2px solid #7c3aed; border-radius: 8px; overflow: hidden; }
   .ord-group-header {
     background: #ede9fe; padding: 8px 14px;
@@ -2833,7 +2836,8 @@ function renderResults(issues) {
               </div>
             </div>`;
         }).join('');
-        bodyHtml = `<div class="ord-groups-wrap">${groupsHtml}</div>`;
+        bodyHtml = `<div class="r7-note">ℹ️ This ordering is a <strong>recommendation, not a requirement</strong> — a pharmacist may intentionally want the dosing names in <strong>largest → smallest</strong> (or another) order. Confirm with the pharmacist before changing anything.</div>
+          <div class="ord-groups-wrap">${groupsHtml}</div>`;
       }
     } else if (Number(ruleNum) === 31) {
       // Special rendering: one box per flagged cluster — a compact table with one row per member
@@ -3191,7 +3195,7 @@ const RULE_DESC = {
   4:'A Care Area, Drug, or Dosing name is too long to fully fit the pump screen; the characters that would be cut off are shown in red.',
   5:'The pump also lists drug names alphabetically, which can differ from entry order. Shows entered vs pump order so there are no surprises on screen.',
   6:'The pump lists dosing names alphabetically, which can differ from the order you entered (e.g. <code>10</code> before <code>2</code>). Suggests leading spaces to line them up.',
-  7:'Within a drug, the dosing names should list smallest → largest by number (e.g. <code>8mg/250ml</code> before <code>16mg/250ml</code>). Flags a drug whose numeric dosing names are out of ascending order, showing the entered order vs the recommended order. Only checks drugs whose dosing names are all number-leading — categorical or weight-band dosings (<code>STD</code>, <code>less than 5 kg</code>, <code>Wt Based:</code> …) are skipped, and Rate Mode is ignored.',
+  7:'Within a drug, the dosing names should list smallest → largest by number (e.g. <code>8mg/250ml</code> before <code>16mg/250ml</code>). Flags a drug whose numeric dosing names are out of ascending order, showing the entered order vs the recommended order. <b>Recommended, not required</b> — a pharmacist may intentionally prefer largest → smallest (or another) order, so confirm before changing. Only checks drugs whose dosing names are all number-leading — categorical or weight-band dosings (<code>STD</code>, <code>less than 5 kg</code>, <code>Wt Based:</code> …) are skipped, and Rate Mode is ignored. Dosings grouped by dose unit (e.g. all <code>*mcg/kg/min*</code> then all <code>*mg/kg/hr*</code>, each group in order) are left alone.',
   // — Required Fields & Formatting (8–10) —
   8:'A required cell is blank — Care Area, Drug Name, Dosing Name, Primary Dose Unit, or KVO Mode (plus Quick Recall when that column is present).',
   9:'A dose or limit value is finer than <code>0.001</code> (more than three decimal places).',
