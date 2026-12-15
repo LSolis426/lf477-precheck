@@ -2374,18 +2374,25 @@ function validate(workbook) {
       const curKey = seq.map(s => s.care.toLowerCase()).join('\x00');
       const sortedKey = sorted.map(s => s.care.toLowerCase()).join('\x00');
       if (curKey !== sortedKey) {
-        // Alternative to reordering tabs: pin the FIRST tab's care area first with a LEADING SPACE in
-        // col B (a space sorts before letters). This is valid only when the remaining care areas are
-        // already in alphabetical order among themselves — then " " + first, then the rest, is itself
-        // alphabetical and matches the current tab order, so no tab needs to move.
-        const rest = seq.slice(1);
-        const restInOrder = rest.every((s, i) => i === 0 || rest[i - 1].care.toLowerCase() <= s.care.toLowerCase());
-        const spaceFix = restInOrder ? seq[0].care : null;
+        // Leading-space plan: the minimal number of leading spaces to put in col B so the CURRENT tab
+        // order sorts in that order (a space sorts before letters; MORE leading spaces sort EARLIER),
+        // so the user can keep the tabs where they are instead of reordering them. Computed on the BARE
+        // names (ignoring any spaces already there) so the counts are absolute. Right→left: a care area
+        // shares its successor's space count if its bare name already sorts before it, else needs one more.
+        const bare = seq.map(s => s.care.replace(/^\s+/, ''));
+        const sp = new Array(bare.length).fill(0);
+        for (let i = bare.length - 2; i >= 0; i--) {
+          sp[i] = bare[i].toLowerCase() < bare[i + 1].toLowerCase() ? sp[i + 1] : sp[i + 1] + 1;
+        }
+        const spacePlan = bare.map((care, i) => ({ care, spaces: sp[i] }));
+        const planTxt = spacePlan.filter(p => p.spaces > 0)
+          .map(p => `${p.care} (${p.spaces} space${p.spaces > 1 ? 's' : ''})`).join(', ');
         allIssues.push({
           rule: 34, severity: 'warn',
-          r34: { current: seq.map(s => s.care), sorted: sorted.map(s => s.care), spaceFix },
-          msg: `Care-area tabs are not in alphabetical order. Current: ${seq.map(s => s.care).join(', ')}. Alphabetical: ${sorted.map(s => s.care).join(', ')}.`
-             + (spaceFix ? ` Or add a space in front of "${spaceFix}" (col B) so it alphabetizes first.` : ''),
+          r34: { current: seq.map(s => s.care), sorted: sorted.map(s => s.care), spacePlan },
+          msg: `Care-area tabs are not in alphabetical order. Current: ${seq.map(s => s.care).join(', ')}. `
+             + `Alphabetical: ${sorted.map(s => s.care).join(', ')}. To keep the current order instead, `
+             + `add leading spaces in col B: ${planTxt}.`,
         });
       }
     }
@@ -2909,13 +2916,18 @@ function renderResults(issues) {
         // Reveal a leading space (invisible but meaningful for sort order) as a small marker.
         const revLead = s => /^\s/.test(s) ? `<span class="ws-trail" title="leading space">·</span>${escHtml(s.replace(/^\s+/, ''))}` : escHtml(s);
         const arrow = arr => arr.map(c => `<code>${revLead(c)}</code>`).join(' <span style="color:#9ca3af">→</span> ');
-        const fix = i.r34.spaceFix
-          ? `Reorder the sheet tabs so the care areas read alphabetically — <b>or</b> add a space in front of <code>${escHtml(i.r34.spaceFix)}</code> (col B) so it alphabetizes first, keeping the current tab order.`
-          : `Reorder the sheet tabs so the care areas read alphabetically.`;
+        // Option B: keep the current tab order by adding leading spaces in col B. Show each care area's
+        // target (bare name with its leading-space markers) and the count.
+        const plan = (i.r34.spacePlan || []).map(p =>
+          `<div style="margin:2px 0 2px 14px;"><code>${'<span class="ws-trail" title="leading space">·</span>'.repeat(p.spaces)}${escHtml(p.care)}</code>`
+          + ` — ${p.spaces === 0 ? 'no change' : `${p.spaces} leading space${p.spaces > 1 ? 's' : ''}`}</div>`).join('');
         bodyHtml = `<div class="miss-banner">⚠️ <strong>Care-area tabs are not in alphabetical order.</strong><br>
             <div style="margin-top:6px;">Current order: ${arrow(i.r34.current)}</div>
             <div style="margin-top:3px;">Alphabetical: ${arrow(i.r34.sorted)}</div>
-            <div style="margin-top:6px;">${fix}</div></div>`;
+            <div style="margin-top:8px;">Fix it either way:</div>
+            <div style="margin-top:2px;margin-left:14px;">• <b>Reorder the sheet tabs</b> so the care areas read alphabetically, or</div>
+            <div style="margin-top:2px;margin-left:14px;">• <b>Keep the current order</b> by adding these leading spaces in col B:</div>
+            ${plan}</div>`;
       }
     } else {
       // Standard rendering for all other rules

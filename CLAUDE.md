@@ -681,12 +681,15 @@ most templates leave the default `Care Area 1/2/3` tab names while the real care
 many "3 Care Area" files have only one populated care area plus empty placeholder tabs. **Calibration:** of
 the 203 REVISIONS templates, 50 have 2+ populated care areas; **16** flag (e.g. `[Pediatric, Adult ICU]`,
 `[Adult, PEDS, NICU]`, `[PEDS, NICU]`) — all genuine non-alphabetical orderings.
-**Leading-space alternative (2026-11-30):** when the care areas *after* the first are already in order
-among themselves, pinning the first tab's care area first with a **leading space** in col B (space sorts
-before letters) makes the sequence alphabetical without moving tabs. In that case `r34.spaceFix` holds the
-first care area and the banner adds "…*or* add a space in front of `X` so it alphabetizes first." (e.g.
-Methodist Southlake `[MRI, Anesthesia]` → "add a space in front of MRI"). Not offered when a space on the
-first wouldn't sort the rest (e.g. `[Adult, PEDS, NICU]`, where PEDS/NICU are the problem).
+**Leading-space PLAN (2026-12-15, replaces the single-tab spaceFix):** the banner always offers a second
+option — keep the current tab order by adding leading spaces in col B (a space sorts before letters; MORE
+leading spaces sort EARLIER). `r34.spacePlan` is `[{care, spaces}]` giving each care area's **absolute**
+leading-space count (computed on the *bare* names, so it's robust to spaces already there). Algorithm
+(right→left): `sp[last]=0`; `sp[i] = bare[i] < bare[i+1] ? sp[i+1] : sp[i+1]+1`. Because only adjacent
+pairs need ordering under a total-order comparator, this minimal assignment always makes the current order
+sort correctly (verified: applying it clears Rule 34). It subsumes the old 2-tab case (`[MRI, Anesthesia]`
+→ MRI 1 space). Example — Presbyterian `[Adult, Ped, Neo, Anesthesia]` → **Adult 2, Ped 2, Neo 1,
+Anesthesia 0**. Render shows each target with `.ws-trail` dots for the spaces.
 
 **Preserve the leading space (2026-12-03) — critical.** The collection reads col B with
 `.replace(/\s+$/, '')` (strip **trailing** only), NOT `.trim()` — a `.trim()` here deletes the very
