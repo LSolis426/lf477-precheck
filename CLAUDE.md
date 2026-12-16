@@ -193,6 +193,26 @@ Display: side-by-side "Template entry order" vs "Pump will show (alphabetical)",
 
 Drug names render through `revealOddWs()`, which marks **odd whitespace** (leading, trailing, or runs of 2+ spaces) as amber `·` dots while leaving ordinary single spaces plain. This exposes the invisible cause of many surprising reorders: a space (code 32) sorts before punctuation/letters, so e.g. `FentaNYL  > 50 kg` (a **double** space) sorts *before* `FentaNYL < 50 kg` — the second space beats the `<` (60) — flipping the two even though `<` normally precedes `>`. Without the dots the names look identical and the flip is baffling. Fix in the template = remove the stray space.
 
+**Exact-prefix recommendation (`prefixPairs` + `suggestPrefixTag`), added 2026-12-16.** When one drug
+name is the *exact start* of another in the same care area (e.g. `propofol` vs `propofol: ANES`), the
+pump ALWAYS lists the **shorter** one first — `pumpCompare` returns the length difference once the
+shared part matches, and a shorter string that's the start of a longer one sorts before it. So if the
+template entered the **longer/specific** name *before* the shorter/generic one (specific-first intent),
+the pump flips them. A leading space/symbol on the *longer* name does **not** fix this — it just throws
+that entry to the very top (or bottom) of the whole list. The real fix is to tag the **shorter** name
+so the two sort by the tag. Detection (in the Rule 5 finalization): for each name `S` entered, find
+longer names `L` entered *before* it where `L` starts with `S` **and** the extra part after the shared
+prefix begins with a **separator** (`/^[^a-zA-Z0-9]/` — space/`:`/`-`/`(`/`/`…). The separator
+requirement is important: it skips typos/truncations like `NORepinephrin` → `NORepinephrine` (extra
+part is just more letters of the same token — that's Rule 3's job, and "add a symbol" would be bogus
+advice there). `suggestPrefixTag(S, [L…])` returns a concrete tagged version of `S`, mirroring `L`'s
+separator and trying readable descriptors `STD`/`GEN`/`MAINT` first, falling back to `ZZ`/`ZZZ` then a
+high symbol `}`/`|`/`{` — whichever first sorts (via `pumpCompare`) *after every* `L`. (Late-alphabet
+descriptors like `weight based` force the `ZZ` fallback, e.g. `FentaNYL` → `FentaNYL ZZ`; early ones
+give clean results, e.g. `propofol` → `propofol: STD`.) Rendered as a blue `.ord-prefix` "Recommended"
+block under the side-by-side. Verified on real libraries: 60-file sweep → 3 legit pairs, 0 bad
+suggestions, 0 exceptions, and the two `*phrin`→`*phrine` typos correctly skipped.
+
 ### Rule 6 — Alphabetical Order May Surprise Clinicians
 Within each care area + drug group, dosing names are sorted two ways:
 1. **Alphabetical** (what the pump displays)
