@@ -2168,9 +2168,7 @@ function validate(workbook) {
         allIssues.push({
           rule: 33, severity: 'warn', sheet, care, row: rm.row, drug: name, dosing: null,
           r33: { name, bare, hasLeadSpace, moveToBottom: true },
-          msg: `"${name.trim()}" has a leading "~", which pins it to the BOTTOM of the pump's drug list, `
-             + `but it's entered at the TOP of ${String(care || '').trim() || 'this care area'}. The "~" is `
-             + `intentional — move this entry to the bottom of the care area so the template order matches the pump.`,
+          msg: `"${name.trim()}" has a leading "~" — move this entry to the bottom of the library.`,
         });
       }
     }
