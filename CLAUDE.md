@@ -205,13 +205,17 @@ longer names `L` entered *before* it where `L` starts with `S` **and** the extra
 prefix begins with a **separator** (`/^[^a-zA-Z0-9]/` — space/`:`/`-`/`(`/`/`…). The separator
 requirement is important: it skips typos/truncations like `NORepinephrin` → `NORepinephrine` (extra
 part is just more letters of the same token — that's Rule 3's job, and "add a symbol" would be bogus
-advice there). `suggestPrefixTag(S, [L…])` returns a concrete tagged version of `S`, mirroring `L`'s
-separator and trying readable descriptors `STD`/`GEN`/`MAINT` first, falling back to `ZZ`/`ZZZ` then a
-high symbol `}`/`|`/`{` — whichever first sorts (via `pumpCompare`) *after every* `L`. (Late-alphabet
-descriptors like `weight based` force the `ZZ` fallback, e.g. `FentaNYL` → `FentaNYL ZZ`; early ones
-give clean results, e.g. `propofol` → `propofol: STD`.) Rendered as a blue `.ord-prefix` "Recommended"
-block under the side-by-side. Verified on real libraries: 60-file sweep → 3 legit pairs, 0 bad
-suggestions, 0 exceptions, and the two `*phrin`→`*phrine` typos correctly skipped.
+advice there). `suggestPrefixTag(S, [L…])` returns a concrete tagged version of `S`: a **trailing underscore**
+(`S + "_"`). This is what the pump itself confirms — `_` (code 95) sorts *after* every common
+separator the longer name uses (space 32, `(` 40, `-` 45, `/` 47, `:` 58) but before letters, so e.g.
+`propofol_` lands right after `propofol: ANES` and the two stay together. The separator requirement in
+detection guarantees `_` beats the longer's suffix. Fallbacks `}`/`~` cover the implausible case of a
+separator that itself sorts after `_` (`{`/`|`/`}`); every candidate is still verified via `pumpCompare`
+to sort after *every* `L`. (Earlier versions suggested `: STD`-style tags with a `ZZ` fallback for
+late-alphabet descriptors like `weight based`; the user tested `_` on the actual pump 2026-12-16 and it
+reads far cleaner, e.g. `FentaNYL weight based` + `FentaNYL` → `FentaNYL_`.) Rendered as a blue
+`.ord-prefix` "Recommended" block under the side-by-side. Verified on real libraries: 60-file sweep → 3
+legit pairs, 0 bad suggestions, 0 exceptions, and the two `*phrin`→`*phrine` typos correctly skipped.
 
 ### Rule 6 — Alphabetical Order May Surprise Clinicians
 Within each care area + drug group, dosing names are sorted two ways:

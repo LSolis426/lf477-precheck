@@ -839,26 +839,17 @@ const isRateModeName = v => String(v || '').replace(/^[\s~]+/, '').toLowerCase()
 // tagged version of `shorterName`, verified (via pumpCompare) to sort AFTER every `longerName` it is a
 // prefix of, so the longer/specific entries keep their place and the generic one follows them.
 function suggestPrefixTag(shorterName, longerNames) {
-  // separator = the leading non-alphanumeric run the longer name uses after the shared prefix
-  // (": ", " ", " - ", " ("…), so the tag mirrors the template's own style; default ": ".
-  let sep = ': ';
-  for (const L of longerNames) {
-    const sfx = L.slice(shorterName.length);
-    const m = sfx.match(/^[^a-zA-Z0-9]+/);
-    if (m) { sep = m[0]; break; }
-  }
   const sortsAfterAll = cand => longerNames.every(L => pumpCompare(cand, L) > 0);
-  // Prefer a readable descriptor; fall back to ones that sort progressively later.
-  for (const tag of ['STD', 'GEN', 'STD2', 'ZZ', 'ZZZ']) {
-    const cand = shorterName + sep + tag;
-    if (sortsAfterAll(cand)) return cand;
+  // A trailing "_" (code 95) is the cleanest fix, and it's what the pump itself confirms: "_" sorts
+  // AFTER every common separator the longer name uses (space 32, "(" 40, "-" 45, "/" 47, ":" 58) but
+  // before letters — so "propofol_" lands right after "propofol: ANES" and the two stay together.
+  // (The detection only pairs names whose extra part starts with a separator, so "_" beats it.)
+  if (sortsAfterAll(shorterName + '_')) return shorterName + '_';
+  // Fallbacks for the rare separator that itself sorts after "_" ("{", "|", "}"): use a higher symbol.
+  for (const sym of ['}', '~']) {
+    if (sortsAfterAll(shorterName + sym)) return shorterName + sym;
   }
-  // Last resort: a trailing symbol that sorts after letters but before "~" (the bottom-pin marker).
-  for (const sym of ['}', '|', '{']) {
-    const cand = shorterName + sym;
-    if (sortsAfterAll(cand)) return cand;
-  }
-  return null; // no clean tag found (implausible in practice)
+  return null; // no clean marker found (implausible in practice)
 }
 
 // ─── Rule 31 name/indication helpers (ported from the 3860 pre-check, Rule 11) ──
@@ -2831,10 +2822,10 @@ function renderResults(issues) {
               .map(L => `<code>${escHtml(L.name)}</code>`)
               .join(pp.longers.length === 2 ? ' and ' : ', ');
             const fix = pp.suggestion
-              ? `give the generic entry its own tag so the two sort by the tag instead — e.g. rename `
+              ? `add a trailing underscore to the generic entry so it sorts just after — rename `
                 + `<code>${escHtml(pp.shorter)}</code> (Row ${pp.shorterRow}) to <code>${escHtml(pp.suggestion)}</code>. `
                 + `Then ${longList} sorts first, and both stay together.`
-              : `give the generic <code>${escHtml(pp.shorter)}</code> (Row ${pp.shorterRow}) its own tag so the two sort by the tag.`;
+              : `add a trailing marker to the generic <code>${escHtml(pp.shorter)}</code> (Row ${pp.shorterRow}) so it sorts after the specific one.`;
             prefixHtml += `<div class="ord-prefix">💡 <strong>Recommended:</strong> `
               + `<code>${escHtml(pp.shorter)}</code> is the exact start of ${longList}, so the pump always lists `
               + `<code>${escHtml(pp.shorter)}</code> <em>first</em> — a leading space or symbol on the longer name `
@@ -3289,7 +3280,7 @@ const RULE_DESC = {
   2:'Two drug entries in one care area match except for capital letters or spacing (e.g. <code>Shock</code> vs <code>SHOCK</code>). The pump lists them as separate drugs — pick one spelling.',
   3:'A drug name looks like a misspelling of a known drug; suggests the correct spelling and highlights the wrong letters.',
   4:'A Care Area, Drug, or Dosing name is too long to fully fit the pump screen; the characters that would be cut off are shown in red.',
-  5:'The pump also lists drug names alphabetically, which can differ from entry order. Shows entered vs pump order so there are no surprises on screen. Special case: when one name is the exact start of another (e.g. "propofol" vs "propofol: ANES"), the pump always lists the shorter one first — so if the specific/longer entry was entered first, it recommends tagging the generic one (e.g. "propofol: STD") so they sort by the tag and stay together.',
+  5:'The pump also lists drug names alphabetically, which can differ from entry order. Shows entered vs pump order so there are no surprises on screen. Special case: when one name is the exact start of another (e.g. "propofol" vs "propofol: ANES"), the pump always lists the shorter one first — so if the specific/longer entry was entered first, it recommends adding a trailing underscore to the generic one (e.g. "propofol_") so it sorts just after the specific one and both stay together.',
   6:'The pump lists dosing names alphabetically, which can differ from the order you entered (e.g. <code>10</code> before <code>2</code>). Suggests leading spaces to line them up.',
   7:'Within a drug, the dosing names should list smallest → largest by number (e.g. <code>8mg/250ml</code> before <code>16mg/250ml</code>). Flags a drug whose numeric dosing names are out of ascending order, showing the entered order vs the recommended order. <b>Recommended, not required</b> — a pharmacist may intentionally prefer largest → smallest (or another) order, so confirm before changing. Only checks drugs whose dosing names are all number-leading — categorical or weight-band dosings (<code>STD</code>, <code>less than 5 kg</code>, <code>Wt Based:</code> …) are skipped, and Rate Mode is ignored. Dosings grouped by dose unit (e.g. all <code>*mcg/kg/min*</code> then all <code>*mg/kg/hr*</code>, each group in order) are left alone.',
   // — Required Fields & Formatting (8–10) —
