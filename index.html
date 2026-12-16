@@ -2162,17 +2162,15 @@ function validate(workbook) {
              + `("~" sorts after Z on the pump).`,
         });
       } else if (atTop && sortsBottom) {
-        // Reverse: placed first (its position suggests the top) but a leading "~" drops it to the
-        // bottom — the two disagree. Since the pump sorts alphabetically regardless of row order, the
-        // "~" may actually be intentional (bottom), so present both fixes and let the reviewer decide.
+        // Reverse: a leading "~" pins it to the BOTTOM of the pump's list, but it's entered at the TOP.
+        // A "~" is a deliberate "sort to the bottom" marker, so treat it as intentional — don't suggest
+        // removing it; just recommend moving the row to the bottom so the template matches the pump.
         allIssues.push({
           rule: 33, severity: 'warn', sheet, care, row: rm.row, drug: name, dosing: null,
-          r33: { name, bare, hasLeadSpace, fix: ' ' + bare },
-          msg: `"${name.trim()}" is entered at the TOP of ${String(care || '').trim() || 'this care area'}, `
-             + `but its leading "~" makes the pump sort it to the BOTTOM of the drug list — so where it's `
-             + `entered and where it displays disagree. If it should be at the TOP, remove the "~" and use a `
-             + `single leading space: " ${bare}". If it's meant for the BOTTOM, the "~" is correct — move `
-             + `this entry to the bottom of the care area so the template matches the pump.`,
+          r33: { name, bare, hasLeadSpace, moveToBottom: true },
+          msg: `"${name.trim()}" has a leading "~", which pins it to the BOTTOM of the pump's drug list, `
+             + `but it's entered at the TOP of ${String(care || '').trim() || 'this care area'}. The "~" is `
+             + `intentional — move this entry to the bottom of the care area so the template order matches the pump.`,
         });
       }
     }
@@ -3015,8 +3013,11 @@ function renderResults(issues) {
                     ? `<span class="ws-trail" title="leading space">·</span>${escHtml(s.replace(/^\s+/, ''))}`
                     : escHtml(s);
                   const cur = revealLead(i.r33.name);
-                  issueCell = `<div class="rule-note">⚠ ${escHtml(i.msg)}</div>
-                               <div style="margin-top:6px;font-size:12.5px;color:#4a5568;">Now: <code>${cur}</code> &nbsp;→&nbsp; Recommended: <code>${revealLead(i.r33.fix)}</code></div>`;
+                  // Move-to-bottom case: the name stays the same (only its row position changes), so there's
+                  // no "Now → Recommended" rename to show — the message says to move the row.
+                  issueCell = `<div class="rule-note">⚠ ${escHtml(i.msg)}</div>`
+                    + (i.r33.moveToBottom ? '' :
+                      `<div style="margin-top:6px;font-size:12.5px;color:#4a5568;">Now: <code>${cur}</code> &nbsp;→&nbsp; Recommended: <code>${revealLead(i.r33.fix)}</code></div>`);
                 } else {
                   issueCell = `<span class="msg-col">${escHtml(i.msg)}</span>`;
                 }
@@ -3246,7 +3247,7 @@ const RULE_DESC = {
   // — Library Completeness (32) —
   32:'Checks whether <b>vasopressin</b> appears anywhere in the library (Drug or Dosing Name; the brand name <code>Vasostrict</code> counts too). If none is found, flags a single reminder to ask the pharmacist whether vasopressin should be added. Advisory only — some libraries legitimately omit it.',
   // — Rate Mode Placement (33) —
-  33:'The pump lists drugs alphabetically, so a <b>Rate Mode</b> entry is pinned with a prefix: a <b>leading space</b> sorts it to the <b>top</b> (space comes before letters), a leading <b>~</b> (tilde, which sorts after <code>z</code>) sorts it to the <b>bottom</b>. Flags a Rate Mode entry whose prefix pins it to the <b>opposite end</b> from where it\'s placed: entered <i>last</i> (meant for the bottom) but a leading space / plain name keeps it off the bottom → add <code>~</code>; or entered <i>first</i> (meant for the top) but a leading <code>~</code> drops it to the bottom → use a leading space instead. A plain Rate Mode simply left unpinned at the top is common and is <b>not</b> flagged.',
+  33:'The pump lists drugs alphabetically, so a <b>Rate Mode</b> entry is pinned with a prefix: a <b>leading space</b> sorts it to the <b>top</b> (space comes before letters), a leading <b>~</b> (tilde, which sorts after <code>z</code>) sorts it to the <b>bottom</b>. Flags a Rate Mode entry whose prefix pins it to the <b>opposite end</b> from where it\'s placed: entered <i>last</i> (meant for the bottom) but a leading space / plain name keeps it off the bottom → add <code>~</code>; or entered <i>first</i> but carrying a leading <code>~</code> that drops it to the bottom → the <code>~</code> is a deliberate "sort to bottom" marker, so move the row to the bottom (keep the <code>~</code>). A plain Rate Mode simply left unpinned at the top is common and is <b>not</b> flagged.',
   // — Workbook Organization (34) —
   34:'Care-area tabs should be ordered <b>alphabetically</b>. Reads each sheet\'s care area (col B) in tab order — skipping empty placeholder tabs, and merging an overflow sheet that just continues the previous care area — and, when there are 2 or more care areas, flags if that sequence isn\'t alphabetical (case-insensitive). Shows the current tab order vs the alphabetical order so you can rearrange the tabs.',
   // — Drug Reference Checks (35) —

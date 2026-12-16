@@ -654,10 +654,12 @@ Two branches (`atBottom = row > max real-drug row`, `atTop = row < min real-drug
   top, a plain name sorts it among the drugs. `fix:'~'+bare`. Flagging the plain case too is safe here
   because Rate Mode at the bottom is rare.
 - **Reverse / top (`atTop && sortsBottom`):** placed first but a leading `~` drops it to the bottom.
-  `fix:' '+bare`. The message presents **both** fixes (remove `~` for the top, or move the row to the
-  bottom) because the pump sorts alphabetically regardless of row order, so the `~` may be the intended
-  bottom pin. We do **not** flag a plain Rate Mode merely left unpinned at the top — that is common and
-  over-flagged 70/203 templates in testing.
+  `r33:{…,moveToBottom:true}` (no `fix`). Per the user (2026-12-16): a `~` is a deliberate "sort to
+  bottom" marker, so treat it as intentional — **don't** suggest removing it; the single recommendation
+  is to move the row to the bottom so the template matches the pump. The render skips the "Now →
+  Recommended" rename line when `moveToBottom` is set (the name doesn't change, only its position). We do
+  **not** flag a plain Rate Mode merely left unpinned at the top — that is common and over-flagged 70/203
+  templates in testing.
 
 Issue carries `r33:{name,bare,hasLeadSpace,fix}`; renders in the standard table with a `revealLead` helper
 that shows a leading space (current *or* recommended) as a `.ws-trail` marker, plus a "Now → Recommended"
