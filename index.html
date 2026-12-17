@@ -281,6 +281,9 @@
   /* Per-rule note shown under a section title (e.g. Rule 9 emulator reminder) */
   .rule-note { font-size: 12.5px; font-weight: 600; color: #92400e; margin-top: 5px;
     font-style: italic; max-width: 70ch; line-height: 1.4; }
+  .lipid-note { margin-top: 9px; padding: 8px 12px; background: #fffbeb; border: 1px solid #fcd34d;
+    border-left: 4px solid #d97706; border-radius: 6px; font-size: 12.5px; color: #78350f;
+    max-width: 72ch; line-height: 1.45; }
 
   .rules-keys { padding: 18px 24px 24px; border-top: 1px solid #eef1f4; background: #fbfcfd; }
   .rules-keys h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: #8a93a1; margin-bottom: 12px; }
@@ -1385,8 +1388,13 @@ function validate(workbook) {
           const hit = findContraindication(val);
           if (hit && !seenCat.has(hit.cat)) {
             seenCat.add(hit.cat);
+            // Lipid/fat emulsion is a special case: it's flagged as parenteral nutrition, but it's only
+            // contraindicated when run AS PART OF a TPN admixture — given on its own it can be fine on
+            // the 3870. Attach a note prompting the user to confirm with pharmacy before removing it.
+            const isLipid = /\b(lipid emulsion|fat emulsion|intralipid|smof\w*)\b/i.test(hit.term);
             allIssues.push({ rule: 27, ...loc,
-              msg: `${field} "${String(val).trim()}" looks like a ${hit.cat} (matched "${hit.term}"). The MRidium 3870 is NOT intended for blood/blood products, chemotherapy drugs, UV-light-sensitive drugs, or enteral/parenteral nutrition — verify and remove it if this applies.` });
+              msg: `${field} "${String(val).trim()}" looks like a ${hit.cat} (matched "${hit.term}"). The MRidium 3870 is NOT intended for blood/blood products, chemotherapy drugs, UV-light-sensitive drugs, or enteral/parenteral nutrition — verify and remove it if this applies.`,
+              ...(isLipid ? { r27lipid: true } : {}) });
           }
         }
       }
@@ -3097,6 +3105,11 @@ function renderResults(issues) {
                   issueCell = `<div class="rule-note">⚠ ${escHtml(i.msg)}</div>`
                     + (i.r33.moveToBottom ? '' :
                       `<div style="margin-top:6px;font-size:12.5px;color:#4a5568;">Now: <code>${cur}</code> &nbsp;→&nbsp; Recommended: <code>${revealLead(i.r33.fix)}</code></div>`);
+                } else if (i.r27lipid) {
+                  // Rule 27 lipid/fat emulsion: show the standard message plus a bolded pharmacy note,
+                  // because lipid emulsion is only contraindicated as part of a TPN admixture.
+                  issueCell = `<span class="msg-col">${escHtml(i.msg)}</span>`
+                    + `<div class="lipid-note"><strong>Note: sometimes lipid emulsion is used alongside TPN, but not always. Please double-check with the pharmacist that they are NOT using it alongside TPN — if they are not, it can stay in the library.</strong></div>`;
                 } else {
                   issueCell = `<span class="msg-col">${escHtml(i.msg)}</span>`;
                 }

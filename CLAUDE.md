@@ -559,6 +559,11 @@ regexes, first match wins, ≤1 flag per category per row):
 - **Enteral / parenteral nutrition** — `TPN`, `PPN`, `parenteral nutrition`, `enteral`, `tube feed…`,
   `nutrition…`, `feeding solution`, `intralipid`, `SMOF…`, `fat/lipid emulsion`, and amino-acid
   solutions (`aminosyn`, `travasol`, `clinimix`, `trophamine`, `prosol`, `plenamine`, `nephramine`).
+  - **Lipid-emulsion special case (2026-12-17).** When the matched term is a lipid/fat emulsion
+    (`lipid emulsion`, `fat emulsion`, `intralipid`, `SMOF…`), the issue carries `r27lipid:true` and the
+    render adds a **bolded amber `.lipid-note`** under the standard message: lipid emulsion is only
+    contraindicated as part of a TPN admixture, so it tells the user to confirm with pharmacy that it
+    isn't run alongside TPN — if not, it can stay in the library. (Still flagged, just with the caveat.)
 - **Chemotherapy / antineoplastic** — `chemo…` plus a curated list of ~50 common cytotoxic agents and
   oncology monoclonal antibodies (cisplatin, doxorubicin, methotrexate, 5-FU, paclitaxel, vincristine,
   rituximab, …).
