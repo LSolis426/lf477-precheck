@@ -448,51 +448,62 @@ const TIME_COLS = [
 // ─── Character capacity (how many of each char fit in the display field) ────
 const LC = {a:24,b:20,c:25,d:20,e:22,f:31,g:20,h:20,i:31,j:31,k:22,l:31,m:13,n:20,o:20,p:20,q:20,r:29,s:25,t:31,u:21,v:25,w:16,x:24,y:25,z:27};
 const UC = {A:20,B:19,C:20,D:17,E:22,F:24,G:17,H:16,I:31,J:31,K:20,L:24,M:13,N:16,O:16,P:21,Q:16,R:20,S:24,T:21,U:17,V:21,W:13,X:21,Y:22,Z:22};
-// Capacity for digits, spaces, and symbols (anything not in LC/UC). These are narrower than most
-// letters on the pump font, so they fit more per line. Set to 25 (2026-12-03). It was 28, but three
-// ACTUAL-PUMP measurements on symbol/digit/paren-heavy dosing names showed the pump truncates them
-// EARLIER than 28 predicted (28 made these chars too narrow), e.g. "0.2 gram/mL (20%) (<100 kg)" fits
-// only "…(<100 " — "kg)" is cut. 25 reproduces all three cuts (see below) while still letting the
-// confirmed digit/punctuation-heavy fit " Wt Based: 0.075 mg/mLa" fit.
-const OTHER_CAP = 25;
+// Capacity for digits, spaces, and most symbols (anything not in LC/UC or PAREN_CHARS). These are
+// narrower than most letters on the pump font, so they fit more per line. Set to 28 (2026-12-17).
+const OTHER_CAP = 28;
 
-// Rule 4 fit threshold: fillRatio above this is flagged as too long for the pump display field, and
-// (in buildOverflowHtml) is also where the red "won't fit" split begins. HEURISTIC width model, not the
-// pump's real font metrics. Re-solved 2026-12-03 together with OTHER_CAP=25 so a SINGLE threshold
-// satisfies every confirmed data point at once (a grid search found 25 the only capacity that works):
-//   - three actual-pump truncations split at the right char: "0.2 gram/mL (20%) (<100 kg)" cuts "kg)",
-//     "0.8 mg/mL (CONCentrated)" cuts "d)", "0.513 mEq/mL (3%) (<50 kg)" cuts "g)";
-//   - whole-name FITS stay under it (max "NORepinephri mcg/kg/mn" = 1.074, " Wt Based: 0.075 mg/mLa" = 1.066);
-//   - whole-name TRUNCATIONS stay over it (min "LORazepam (concentrated)" = 1.078).
-// Feasible window was [1.074, 1.078); 1.076 is its midpoint. Validated across real templates: 11 → 15
-// distinct flagged names (the symbol-heavy long ones the old model under-flagged), no flood. The Rule 4
-// header still tells users to confirm borderline names on the pump/emulator.
-const NAME_FIT_THRESHOLD = 1.076;
+// Parentheses get their OWN (much wider) capacity. 2026-12-17 real-pump data forced this: the user
+// confirmed long dosing-suffix names FIT that the old model over-flagged — "Procainamide mcg/kg/min"
+// (108%) and "Vasopressin BP mU/Kg/min" (113%) both fit — yet "0.8 mg/mL (CONCentrated)" truncates at
+// a LOWER model ratio. No single threshold over the old (parens = OTHER) model can rank a 1.127 fit
+// below a 1.122 truncation. The clean discriminator: every real truncation is a parenthesised
+// concentration name and every confirmed fit has NO parens. Giving "(" / ")" a wide capacity (11)
+// lifts the paren concentration names above the paren-free dosing names so one threshold separates
+// them. Only parens are widened — NOT "<"/">"/"%", which appear in weight-band dosing names that fit
+// (e.g. "NORepinephrine: SC >50kg").
+const PAREN_CHARS = new Set(['(', ')']);
+const PAREN_CAP = 11;
+
+// Rule 4 fit threshold: fillRatio above this is flagged as too long for the pump display field.
+// HEURISTIC width model, not the pump's real font metrics. Re-solved 2026-12-17 with the paren bucket:
+//   - whole-name FITS stay under it: user-confirmed "Vasopressin BP mU/Kg/min" = 1.110,
+//     "Procainamide mcg/kg/min" = 1.071, plus long paren-free library names like
+//     "100 units / 100 mL for Shock" = 1.129 and "NORepinephrine: SC >50kg" = 1.062;
+//   - whole-name TRUNCATIONS stay over it: real cuts "0.2 gram/mL (20%) (<100 kg)" = 1.32,
+//     "0.8 mg/mL (CONCentrated)" = 1.20, "0.513 mEq/mL (3%) (<50 kg)" = 1.29, "LORazepam (concentrated)" = 1.18.
+// Feasible window (1.129, 1.176]; 1.15 sits in it with headroom both ways. NOTE: because the real cut
+// data implies a lower field capacity than the confirmed fits do (the two are mutually inconsistent
+// under any additive width model), buildOverflowHtml's red split point is now APPROXIMATE — it marks
+// roughly the overflowing tail, not the exact pump cut char. The flag (fits vs doesn't) is the
+// reliable part; the Rule 4 header still tells users to confirm borderline names on the pump/emulator.
+// Library check (236 files): flags 44 → 22 (removed the long dosing/weight-band false positives), with
+// one new paren name ("EPTIFIBATIDE (STANDARD)" 1.17, a genuine concentration-style truncation).
+const NAME_FIT_THRESHOLD = 1.15;
+
+function charFill(ch) {
+  if (LC[ch]) return 1 / LC[ch];
+  if (UC[ch]) return 1 / UC[ch];
+  if (PAREN_CHARS.has(ch)) return 1 / PAREN_CAP;
+  return 1 / OTHER_CAP; // digits, spaces, other symbols (narrower than most letters)
+}
 
 function fillRatio(str) {
   let r = 0;
-  for (const ch of String(str)) {
-    if (LC[ch])      r += 1 / LC[ch];
-    else if (UC[ch]) r += 1 / UC[ch];
-    else             r += 1 / OTHER_CAP; // digits, spaces, symbols (narrower than most letters)
-  }
+  for (const ch of String(str)) r += charFill(ch);
   return r;
 }
 
 // Returns HTML with the characters that push the name past the display limit highlighted in red.
-// Split point uses NAME_FIT_THRESHOLD. Confirmed fits (actual pump screen / emulator):
-//   "EPINEPHrine mcg/kg/min" 1.077, "NORepinephrine mcg/min" 1.086, "NORepinephrine mcg/kg/" 1.073,
-//   "NORepinephri mcg/kg/mn" 1.104, " Wt Based: 0.075 mg/mLa" 1.176 (emulator-confirmed) — all fit.
-//   Threshold 1.20; "NORepinephrine mcg/kg/min" (1.232) still overflows and splits correctly at '/'.
+// Split point uses NAME_FIT_THRESHOLD and the same per-char widths (charFill) as the flag decision, so
+// the red tail is consistent with it. APPROXIMATE (see the threshold note above): it marks roughly the
+// overflowing tail, not necessarily the exact pump cut char.
 // Names flagged by Rule 4 always have ratio > NAME_FIT_THRESHOLD, so splitIdx is always found.
 function buildOverflowHtml(str) {
   const SPLIT_THRESHOLD = NAME_FIT_THRESHOLD;
   let ratio = 0;
   let splitIdx = -1;
   for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
-    const charRatio = LC[ch] ? 1/LC[ch] : UC[ch] ? 1/UC[ch] : 1/OTHER_CAP;
-    ratio += charRatio;
+    ratio += charFill(str[i]);
     if (ratio > SPLIT_THRESHOLD && splitIdx === -1) splitIdx = i;
   }
   if (splitIdx === -1) return `<span class="name-fits">${escHtml(str)}</span>`;
