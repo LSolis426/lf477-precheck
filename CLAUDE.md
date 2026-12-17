@@ -160,25 +160,32 @@ Care Area, Drug Name, and Dosing Name each have a physical pixel-width limit on 
 - **Split threshold for highlighting:** same `NAME_FIT_THRESHOLD` (1.15) — but **approximate** since 2026-12-17 (see below); marks the overflowing tail, not necessarily the exact pump cut char.
 - **Display:** The Issue cell shows the name with a monospace font; characters that fit are normal, characters that overflow are **red with underline**. Hovering shows tooltip.
 
-Character capacities are Tallman-lettering aware (uppercase and lowercase have separate tables). Per-char width lives in `charFill()` (shared by `fillRatio` and `buildOverflowHtml`). Digits, spaces, and most symbols use `OTHER_CAP` = **28**; **parentheses `(` `)` are a separate, much wider bucket** `PAREN_CAP` = **11** (see the 2026-12-17 note).
+Character capacities are Tallman-lettering aware (uppercase and lowercase have separate tables). Per-char width lives in `charFill()` (shared by `fillRatio` and `buildOverflowHtml`). Digits, spaces, and symbols use `OTHER_CAP` = **28**.
 
-**Recalibration (2026-12-17) — parens bucket; common dosing-suffix names were over-flagged.** CURRENT
-model. Two real-pump screenshots showed long dosing-suffix drug names FIT that the old `OTHER_CAP`=25 /
-1.076 model flagged: `"Procainamide mcg/kg/min"` (shown 108%) and `"Vasopressin BP mU/Kg/min"` (113%)
-both fit. But the old model ranked those (≈1.08 and ≈1.13) *at or above* confirmed paren truncations
-like `"0.8 mg/mL (CONCentrated)"` (≈1.12) — so no single threshold could pass the fits and still flag
-the truncations. The discriminator: **every confirmed truncation is a parenthesised concentration name;
-every confirmed fit has no parens.** Fix = give `(` `)` their own wide capacity (`PAREN_CAP`=11) so
-paren names rank above paren-free dosing names, raise `OTHER_CAP` to 28 (narrow chars — digits, spaces,
-`/` — fit more, so dosing-suffix names drop below the line), threshold **1.15**. Feasible window
-(1.129, 1.176]. `<` `>` `%` are deliberately **left narrow** (they appear in weight-band dosing names
-that fit, e.g. `"NORepinephrine: SC >50kg"`). Because the real cut points imply a lower field capacity
-than the confirmed fits do (mutually inconsistent under any additive model — see the 2026 note below),
-the red **split point is now approximate**; the flag decision is the reliable part. Verified via the
-real `validate()`/`buildOverflowHtml`: the two new names fit, all prior real cuts still flag; full
-REVISIONS sweep (236 files) **flags 44 → 21** (removed the long dosing/weight-band false positives),
-0 exceptions, one new genuine paren truncation surfaced (`"EPTIFIBATIDE (STANDARD)"` ≈1.17). This
-supersedes the 2026-12-03 `OTHER_CAP`=25 / 1.076 figures below.
+**Recalibration (2026-12-17) — CONSERVATIVE; the model has a proven accuracy ceiling.** CURRENT model:
+`OTHER_CAP`=28, no special buckets, `NAME_FIT_THRESHOLD`=**1.15**. The threshold is set just ABOVE every
+user-confirmed real-pump FIT, so Rule 4 **never flags a name the pump actually accepts**. The deliberate
+cost is false NEGATIVES: symbol/paren-dense concentration names that truncate but score low in this
+model are not flagged (the emulator — named in the Rule 4 header — is the source of truth for those).
+Rationale: the user kept hitting false positives on ordinary `"Drug mcg/kg/min"` names, and a warning
+rule that cries wolf on normal names erodes trust.
+
+Why conservative instead of "just recalibrate": the real-pump boundaries are **mutually inconsistent
+under any additive per-character model**, proven by 2026-12-17 data:
+- `"Eptifibatide (mcg/kg/min)"` + `"a"` / `".."` / `"ll"` all FIT (Confirm stays active); only `…min)b`
+  tips it over. The model scores `…min)..` (1.148) ABOVE `…min)b` (1.126) — two periods are physically
+  narrower than one "b", below the model's resolution.
+- `"Eptifibatide (mcg/kg/min)"` (25 ch, parens) FITS but `"0.8 mg/mL (CONCentrated)"` (24 ch, parens)
+  TRUNCATES. Identical parens ⇒ **parens are NOT the discriminator** (a brief paren-width experiment this
+  same day was reverted for exactly this — it over-flagged `"Eptifibatide (mcg/kg/min)"`). The wide caps
+  in `CONC` are, and widening caps breaks cap-heavy fits (`"Vasopressin BP mU/Kg/min"`, `"EPINEPHrine…"`).
+
+Longest in-model confirmed fit `"Eptifibatide (mcg/kg/min).."` = 1.148; threshold 1.15 clears it. Still
+flags clearly-long names: `"NORepinephrine mcg/kg/min"` 1.19, `"Dexmedetomidine mcg/kg/hr"` 1.19 (both
+prior-confirmed truncations). REVISIONS sweep (236 files): **9 flags / 6 distinct**, all 28-33-char
+compound names (e.g. `"mcg/kg/min Mechanical Ventilation"`, `"1000mg/100mL & 200mg/20mL syringe"`), 0
+exceptions, no normal-name flags. Supersedes the 2026-12-03 `OTHER_CAP`=25 / 1.076 figures below. The
+red split point remains approximate (same accuracy-ceiling reason).
 
 **Recalibration (2026-12-03) — actual-pump cuts on symbol-heavy names.** Three real-pump measurements on
 concentration/percent/weight-band dosing names showed the pump truncates them *earlier* than the model
