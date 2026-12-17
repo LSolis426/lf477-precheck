@@ -158,6 +158,9 @@
   .ord-symbol { padding: 8px 14px; background: #fdf4ff; border-top: 1px solid #e9d5ff; font-size: 12px; color: #7e22ce; }
   .ord-prefix { padding: 9px 14px; background: #eff6ff; border-top: 1px solid #bfdbfe; font-size: 12.5px; color: #1e40af; line-height: 1.55; }
   .ord-prefix code { background: #dbeafe; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .ord-tilde { padding: 10px 14px; background: #fdf4ff; border-top: 1px solid #e9d5ff; font-size: 12.5px; color: #6b21a8; line-height: 1.55; }
+  .ord-tilde-opt { margin-top: 7px; padding: 7px 11px; background: #faf5ff; border-left: 3px solid #c084fc; border-radius: 3px; }
+  .ord-tilde-or { margin: 7px 0 2px; font-weight: 700; font-size: 11px; letter-spacing: 1px; color: #9333ea; }
   .row-chip { display: inline-block; padding: 1px 5px; background: #ede9fe; color: #5b21b6; border-radius: 3px; font-size: 10px; font-weight: 600; margin-left: 4px; }
 
   /* Rule 31 similar-drug compare table */
@@ -2823,10 +2826,28 @@ function renderResults(issues) {
               const symList = beforeDrugs.map(e => `"${escHtml(e.name)}" (Row ${e.row})`).join(', ');
               symbolHtml += `<div class="ord-symbol">ℹ️ <strong>Note:</strong> ${symList} starts with a space or symbol — it will sort <em>before</em> all letter entries on the pump. Verify this is intentional.</div>`;
             }
-            if (afterDrugs.length > 0) {
-              const symList = afterDrugs.map(e => `"${escHtml(e.name)}" (Row ${e.row})`).join(', ');
-              symbolHtml += `<div class="ord-symbol">ℹ️ <strong>Note:</strong> ${symList} starts with ~ or a symbol after z — it will sort <em>after</em> all letter entries on the pump. Verify this is intentional.</div>`;
-            }
+            afterDrugs.forEach(e => {
+              const bare = e.name.replace(/^~+/, '');
+              const total = issue.alphaOrder.length;
+              const posIdx = issue.alphaOrder.findIndex(a => a.name === e.name && a.row === e.row);
+              const pos = (posIdx >= 0 ? posIdx : total - 1) + 1;
+              // Where the de-tilded name would land in alphabetical order, to name its neighbor.
+              const names = issue.drugs.map(d => (d.row === e.row ? bare : d.name));
+              const sorted = names.slice().sort((a, b) => pumpCompare(a, b));
+              const bi = sorted.indexOf(bare);
+              const neighbor = bi > 0 ? sorted[bi - 1] : (bi >= 0 && sorted.length > 1 ? sorted[bi + 1] : bare);
+              const careTxt = issue.care ? escHtml(issue.care) : 'this care area';
+              symbolHtml +=
+                `<div class="ord-tilde">`
+                + `ℹ️ <strong>Note:</strong> The name "<strong>${escHtml(e.name)}</strong>" (Row ${e.row}) starts with a leading "~", `
+                + `so the pump displays it at the <strong>bottom of ${careTxt}</strong> (position ${pos} of ${total}) instead of in alphabetical order.`
+                + `<div class="ord-tilde-opt">If you want to keep the drugs in the order listed on the LF477 DERS Template from the pharmacist, `
+                + `<strong>remove the "~" symbol</strong> so it displays next to "${escHtml(neighbor)}" on the pump screen to clinicians.</div>`
+                + `<div class="ord-tilde-or">OR</div>`
+                + `<div class="ord-tilde-opt">If the "~" symbol was intentional, please <strong>move "${escHtml(e.name)}" to the bottom</strong> of the LF477 template `
+                + `so the template's row order matches the pump's display order.</div>`
+                + `</div>`;
+            });
           }
 
           // Exact-prefix recommendation: one block per shorter/generic name whose longer/specific
