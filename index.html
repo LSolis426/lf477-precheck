@@ -2819,36 +2819,45 @@ function renderResults(issues) {
           }).join('');
 
           let symbolHtml = '';
-          if (issue.symbolDrugs.length > 0) {
-            const beforeDrugs = issue.symbolDrugs.filter(e => e.name.charCodeAt(0) <= 122);
-            const afterDrugs  = issue.symbolDrugs.filter(e => e.name.charCodeAt(0) > 122);
-            if (beforeDrugs.length > 0) {
-              const symList = beforeDrugs.map(e => `"${escHtml(e.name)}" (Row ${e.row})`).join(', ');
-              symbolHtml += `<div class="ord-symbol">ℹ️ <strong>Note:</strong> ${symList} starts with a space or symbol — it will sort <em>before</em> all letter entries on the pump. Verify this is intentional.</div>`;
-            }
-            afterDrugs.forEach(e => {
-              const bare = e.name.replace(/^~+/, '');
-              const total = issue.alphaOrder.length;
-              const posIdx = issue.alphaOrder.findIndex(a => a.name === e.name && a.row === e.row);
-              const pos = (posIdx >= 0 ? posIdx : total - 1) + 1;
-              // Where the de-tilded name would land in alphabetical order, to name its neighbor.
-              const names = issue.drugs.map(d => (d.row === e.row ? bare : d.name));
-              const sorted = names.slice().sort((a, b) => pumpCompare(a, b));
-              const bi = sorted.indexOf(bare);
-              const neighbor = bi > 0 ? sorted[bi - 1] : (bi >= 0 && sorted.length > 1 ? sorted[bi + 1] : bare);
-              const careTxt = issue.care ? escHtml(issue.care) : 'this care area';
-              symbolHtml +=
-                `<div class="ord-tilde">`
-                + `ℹ️ <strong>Note:</strong> The name "<strong>${escHtml(e.name)}</strong>" (Row ${e.row}) starts with a leading "~", `
-                + `so the pump displays it at the <strong>bottom of ${careTxt}</strong> (position ${pos} of ${total}) instead of in alphabetical order.`
-                + `<div class="ord-tilde-opt">If you want to keep the drugs in the order listed on the LF477 DERS Template from the pharmacist, `
-                + `<strong>remove the "~" symbol</strong> so it displays next to "${escHtml(neighbor)}" on the pump screen to clinicians.</div>`
-                + `<div class="ord-tilde-or">OR</div>`
-                + `<div class="ord-tilde-opt">If the "~" symbol was intentional, please <strong>move "${escHtml(e.name)}" to the bottom</strong> of the LF477 template `
-                + `so the template's row order matches the pump's display order.</div>`
-                + `</div>`;
-            });
-          }
+          // Any drug name that starts with a space or symbol sorts out of alphabetical position on the
+          // pump: a space or low symbol (code <= "z"/122) floats it to the TOP of the care area, a high
+          // symbol ("~"/123-126) drops it to the BOTTOM. Either way, give the same two-option guidance
+          // (remove the prefix to restore alphabetical order, OR move the row to that edge of the
+          // template so row order matches the pump). Real Rate Mode placeholders are already excluded
+          // from issue.drugs upstream, so they don't surface here.
+          issue.symbolDrugs.forEach(e => {
+            const total = issue.alphaOrder.length;
+            const posIdx = issue.alphaOrder.findIndex(a => a.name === e.name && a.row === e.row);
+            const pos = (posIdx >= 0 ? posIdx : total - 1) + 1;
+            const sortsBottom = e.name.charCodeAt(0) > 122; // ~ { | } sort after z; space & low symbols before a
+            const edge = sortsBottom ? 'bottom' : 'top';
+            // Strip the leading space/symbol run to find where the name would land alphabetically, and
+            // name that neighbor so the clinician knows what it would sit next to.
+            const bare = e.name.replace(/^[^a-zA-Z0-9]+/, '');
+            const names = issue.drugs.map(d => (d.row === e.row ? bare : d.name));
+            const sorted = names.slice().sort((a, b) => pumpCompare(a, b));
+            const bi = sorted.indexOf(bare);
+            const neighbor = bi > 0 ? sorted[bi - 1] : (bi >= 0 && sorted.length > 1 ? sorted[bi + 1] : bare);
+            // Human description of the leading run (handles space, symbol, or space + symbol).
+            const leadRun = (e.name.match(/^[^a-zA-Z0-9]+/) || [''])[0];
+            const sym = leadRun.replace(/\s+/g, '');
+            const hasSpace = /\s/.test(leadRun);
+            let leadDesc, removeDesc;
+            if (sym === '')        { leadDesc = 'a leading space';                               removeDesc = 'the leading space'; }
+            else if (hasSpace)     { leadDesc = `a leading space and "${escHtml(sym)}"`;         removeDesc = `the leading space and "${escHtml(sym)}"`; }
+            else                   { leadDesc = `a leading "${escHtml(sym)}"`;                    removeDesc = `the leading "${escHtml(sym)}"`; }
+            const careTxt = issue.care ? escHtml(issue.care) : 'this care area';
+            symbolHtml +=
+              `<div class="ord-tilde">`
+              + `ℹ️ <strong>Note:</strong> The name "<strong>${escHtml(e.name)}</strong>" (Row ${e.row}) starts with ${leadDesc}, `
+              + `so the pump displays it at the <strong>${edge} of ${careTxt}</strong> (position ${pos} of ${total}) instead of in alphabetical order.`
+              + `<div class="ord-tilde-opt">If you want to keep the drugs in the order listed on the LF477 DERS Template from the pharmacist, `
+              + `<strong>remove ${removeDesc}</strong> so it displays next to "${escHtml(neighbor)}" on the pump screen to clinicians.</div>`
+              + `<div class="ord-tilde-or">OR</div>`
+              + `<div class="ord-tilde-opt">If ${leadDesc} was intentional, please <strong>move "${escHtml(e.name)}" to the ${edge}</strong> of the LF477 template `
+              + `so the template's row order matches the pump's display order.</div>`
+              + `</div>`;
+          });
 
           // Exact-prefix recommendation: one block per shorter/generic name whose longer/specific
           // variant was entered first but the pump flips them.
