@@ -746,7 +746,7 @@ function unitMisspellTarget(tok) {
 const CONTRA_ALLOW = /\bplasma[\s-]*lyte\b|\bplasmalyte\b/i;
 const CONTRA_RULES = [
   { cat: 'blood product', re: /\b(blood|p?rbcs?|packed red(?:\s+blood)?(?:\s+cells?)?|red blood cells?|whole blood|platelets?|fresh frozen plasma|ffp|plasma|plasmanate|cryoprecipitate|cryo|transfus\w*)\b/i },
-  { cat: 'enteral / parenteral nutrition solution', re: /\b(tpn|ppn|parenteral nutrition|enteral|tube[\s-]?feed\w*|nutrition\w*|feeding solution|intralipid|smof\w*|fat emulsion|lipid emulsion|aminosyn|travasol|clinimix|trophamine|prosol|plenamine|nephramine)\b/i },
+  { cat: 'enteral / parenteral nutrition solution (TPN)', re: /\b(tpn|ppn|parenteral nutrition|enteral|tube[\s-]?feed\w*|nutrition\w*|feeding solution|intralipid|smof\w*|fat emulsion|lipid emulsion|aminosyn|travasol|clinimix|trophamine|prosol|plenamine|nephramine)\b/i },
   { cat: 'chemotherapy / antineoplastic drug', re: /\b(chemo\w*|cisplatin|carboplatin|oxaliplatin|doxorubicin|doxil|daunorubicin|epirubicin|idarubicin|cyclophosphamide|ifosfamide|methotrexate|pemetrexed|fluorouracil|5[\s-]?fu|capecitabine|gemcitabine|cytarabine|paclitaxel|docetaxel|cabazitaxel|vincristine|vinblastine|vinorelbine|etoposide|irinotecan|topotecan|bleomycin|mitomycin|mitoxantrone|dacarbazine|temozolomide|bendamustine|bortezomib|carfilzomib|azacitidine|decitabine|fludarabine|melphalan|busulfan|carmustine|lomustine|chlorambucil|dactinomycin|asparaginase|pegaspargase|rituximab|bevacizumab|cetuximab|trastuzumab|pertuzumab|brentuximab|obinutuzumab|blinatumomab|daratumumab|nivolumab|pembrolizumab|ipilimumab|atezolizumab)\b/i },
   { cat: 'radiological contrast agent', re: /\b(contrast|gado\w*|iohexol|iodixanol|iopamidol|iopromide|ioversol|ioxaglate|ioxilan|iothalamate|iotrolan|iotrolane|metrizamide|diatrizoate|iodinated contrast|omnipaque|visipaque|isovue|ultravist|optiray|magnevist|gadavist|dotarem|prohance|multihance|eovist|omniscan|clariscan)\b/i },
 ];
@@ -1393,7 +1393,7 @@ function validate(workbook) {
             // the 3870. Attach a note prompting the user to confirm with pharmacy before removing it.
             const isLipid = /\b(lipid emulsion|fat emulsion|intralipid|smof\w*)\b/i.test(hit.term);
             allIssues.push({ rule: 27, ...loc,
-              msg: `${field} "${String(val).trim()}" looks like a ${hit.cat} (matched "${hit.term}"). The MRidium 3870 is NOT intended for blood/blood products, chemotherapy drugs, UV-light-sensitive drugs, or enteral/parenteral nutrition — verify and remove it if this applies.`,
+              msg: `${field} "${String(val).trim()}" looks like a ${hit.cat} (matched "${hit.term}"). The MRidium 3870 is NOT intended for blood/blood products, chemotherapy drugs, UV-light-sensitive drugs, or enteral/parenteral nutrition (TPN) — verify and remove it if this applies.`,
               ...(isLipid ? { r27lipid: true } : {}) });
           }
         }
