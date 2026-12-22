@@ -459,29 +459,29 @@ const UC = {A:20,B:19,C:20,D:17,E:22,F:24,G:17,H:16,I:31,J:31,K:20,L:24,M:13,N:1
 const OTHER_CAP = 28;
 
 // Rule 4 fit threshold: fillRatio above this is flagged as too long for the pump display field.
-// This is a HEURISTIC width model, NOT the pump's real font metrics — and it has a proven accuracy
-// ceiling (see below). It is calibrated CONSERVATIVELY: the threshold sits just ABOVE every
-// user-confirmed real-pump FIT, so Rule 4 never flags a name the pump actually accepts. The cost is
-// false NEGATIVES — symbol/paren-dense concentration names that truncate on the pump but score low in
-// this model are NOT flagged. That trade is deliberate: a warning rule that cries wolf on normal drug
-// names ("Drug mcg/kg/min") erodes trust, whereas the genuinely-long names it misses are caught by the
-// emulator, which the Rule 4 header names as the source of truth.
-//
-// WHY conservative — the model CANNOT be made accurate here. Real-pump boundaries are mutually
-// inconsistent under any additive per-character model (2026-12-17 data from the user):
-//   • FIT with room: "Eptifibatide (mcg/kg/min)" + "a" / ".." / "ll" all fit (Confirm stays active);
-//     only "…min)b" tips it over. Yet the model scores "…min).." (1.148) ABOVE "…min)b" (1.126) — two
-//     periods are physically narrower than one "b", but the model can't resolve that.
-//   • "Eptifibatide (mcg/kg/min)" (25 ch, parens) FITS, but "0.8 mg/mL (CONCentrated)" (24 ch, parens)
-//     TRUNCATES ("d)" cut) — the parens are identical, so parens are NOT the discriminator (an earlier
-//     paren-width experiment was reverted for exactly this reason); the wide caps in "CONC" are, and
-//     widening caps breaks the cap-heavy fits (Vasopressin, EPINEPHrine).
-// Longest confirmed fit in-model: "Eptifibatide (mcg/kg/min).." = 1.1477; threshold 1.15 clears it.
-// Confirmed fits (all < 1.15): "Procainamide mcg/kg/min" 1.071, "Vasopressin BP mU/Kg/min" 1.110,
-// "Eptifibatide (mcg/kg/min)a/../ll" 1.118-1.148, "NORepinephrine: SC >50kg" 1.062.
-// Library check (236 files): 9 flags / 6 distinct names, all 28-33-char compound names (e.g.
-// "mcg/kg/min Mechanical Ventilation", "1000mg/100mL & 200mg/20mL syringe"); no normal-name flags.
-const NAME_FIT_THRESHOLD = 1.15;
+// Heuristic width model (per-char capacity above), NOT the pump's real font metrics. Calibrated
+// 2026-12-22 against emulator fit boundaries the user mapped character-by-character on a real 3870 —
+// the longest string that still fits (Confirm active) vs. the first char that overflows (Confirm grays):
+//   fits (<= W)                          overflow (> W)
+//   "HYDROmorphone  mg/kg/"   1.0514     +"h"  1.1014
+//   "Dexmedetomidine mcg/kg"  1.0667     +"/"  1.1024
+//   "NORepinephrine mcg/kg/"  1.0299     +"m"  1.1068
+//   "Vasopressin BP mU/Kg/mi" 1.0595     +"n"  1.1095
+//   "Phenylephrine mcg/kg/mi" 1.0517     +"n"  1.1017
+// Every confirmed FIT scores <= 1.0667 and every confirmed OVERFLOW >= 1.1014, so a single threshold in
+// [1.0667, 1.1014) classifies all five correctly. (The model was PREVIOUSLY believed infeasible and the
+// threshold set conservatively to 1.15 — but that rested on a Vasopressin "fit" the user later re-tested
+// and corrected: full "...mU/Kg/min" (1.1095) actually TRUNCATES. With the corrected boundaries the
+// inconsistency disappears.) 1.085 sits mid-window with margin on both sides.
+// Passes the two names the user confirmed fit at full length: "Procainamide mcg/kg/min" 1.071 and
+// "Eptifibatide (mcg/kg/min)" 1.076. Flags every full name confirmed to truncate: Phenylephrine 1.1017,
+// Vasopressin 1.1095, HYDROmorphone 1.1359, Dexmedetomidine 1.1869, NORepinephrine 1.1891 — and the old
+// known miss "0.8 mg/mL (CONCentrated)" 1.088 is now caught too.
+// Library sweep (238 files, 1736 distinct names) flags only 5 distinct names at 1.085, all genuinely
+// long; the single borderline is "NitroGLYcerin mcg/kg/min" 1.0883 (flagged — unconfirmed, but matches
+// the /mcg/kg/min truncation pattern). The Rule 4 header still names the emulator as source of truth;
+// nudge this threshold if the emulator disagrees on a borderline name.
+const NAME_FIT_THRESHOLD = 1.085;
 
 function charFill(ch) {
   if (LC[ch]) return 1 / LC[ch];
